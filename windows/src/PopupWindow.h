@@ -15,7 +15,8 @@ public:
 
     /// 在锚点（屏幕像素矩形)附近显示弹窗并进入 loading 态。
     /// showReplace 控制是否显示 Replace 按钮。
-    void show(const std::wstring& original, Language target, RECT anchor, bool showReplace);
+    void show(const std::wstring& original, Language target, RECT anchor, bool showReplace,
+              bool allowRetarget = true);
 
     void appendDelta(const std::wstring& delta);
     /// 流结束：完成最后一次潮汐扫过；空结果由 App 转成错误。
@@ -63,6 +64,7 @@ private:
     RECT anchor_{};
     bool placedAbove_ = false;
     bool showReplace_ = false;
+    bool allowRetarget_ = true;
     bool dark_ = false;
     bool highContrast_ = false;
     UINT dpi_ = 96;

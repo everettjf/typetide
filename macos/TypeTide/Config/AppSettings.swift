@@ -106,29 +106,46 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     }
 }
 
-/// 改写/翻译风格（仅改写使用；读翻译固定 faithful）
-enum RewriteStyle: String, CaseIterable, Identifiable {
-    case faithful  // 纯翻译
-    case formal    // 正式
-    case casual    // 口语
-    case polished  // 润色
+enum OutputTone: String, CaseIterable, Identifiable {
+    case casual
+    case professional
+    case confident
+    case enthusiastic
 
     var id: String { rawValue }
     var displayName: String {
         switch self {
-        case .faithful: return "Faithful (plain translation)"
-        case .formal: return "Formal"
-        case .casual: return "Casual / spoken"
-        case .polished: return "Polished"
+        case .casual: return "Casual"
+        case .professional: return "Professional"
+        case .confident: return "Confident"
+        case .enthusiastic: return "Enthusiastic"
         }
     }
-    /// 注入到 prompt 的风格指令；faithful 返回 nil
     var instruction: String? {
         switch self {
-        case .faithful: return nil
-        case .formal: return "Use a professional, formal tone."
         case .casual: return "Use a natural, casual, conversational tone."
-        case .polished: return "Improve clarity and flow so it reads polished and native, while keeping the original meaning."
+        case .professional: return "Use a clear, courteous, professional tone."
+        case .confident: return "Use clear, confident language without overstating certainty."
+        case .enthusiastic: return "Use an upbeat, enthusiastic tone without sounding exaggerated."
+        }
+    }
+}
+
+enum OutputLength: String, CaseIterable, Identifiable {
+    case concise
+    case longer
+
+    var id: String { rawValue }
+    var displayName: String {
+        switch self {
+        case .concise: return "Concise"
+        case .longer: return "Longer"
+        }
+    }
+    var instruction: String {
+        switch self {
+        case .concise: return "Keep the output concise while preserving all important meaning and details."
+        case .longer: return "Use more expansive phrasing while preserving meaning; do not add unsupported facts."
         }
     }
 }
@@ -137,6 +154,7 @@ enum RewriteStyle: String, CaseIterable, Identifiable {
 enum AppSettings {
     static let defaultReadShortcut = KeyboardShortcutPreference(keyCode: 2, modifiers: [.option])
     static let defaultRewriteShortcut = KeyboardShortcutPreference(keyCode: 15, modifiers: [.option])
+    static let defaultRewriteOnlyShortcut = KeyboardShortcutPreference(keyCode: 13, modifiers: [.option])
 
     enum Keys {
         static let enabled = "isTypeTideEnabled"
@@ -154,6 +172,7 @@ enum AppSettings {
         // 触发快捷键
         static let readShortcut = "readShortcut"
         static let rewriteShortcut = "rewriteShortcut"
+        static let rewriteOnlyShortcut = "rewriteOnlyShortcut"
         static let readShortcutAction = "readShortcutAction"
         static let rewriteShortcutAction = "rewriteShortcutAction"
 
@@ -164,7 +183,8 @@ enum AppSettings {
         // 行为
         static let selectionTrigger = "selectionTrigger"
         static let rewritePreview = "rewritePreview"
-        static let rewriteStyle = "rewriteStyle"
+        static let outputTone = "outputTone"
+        static let outputLength = "outputLength"
         static let skipApps = "appSkipList"
         static let hasCompletedFirstLaunch = "hasCompletedFirstLaunch"
     }
@@ -225,6 +245,10 @@ enum AppSettings {
         get { shortcut(forKey: Keys.rewriteShortcut, defaultValue: defaultRewriteShortcut) } // ⌥R
         set { saveShortcut(newValue, forKey: Keys.rewriteShortcut) }
     }
+    static var rewriteOnlyShortcut: KeyboardShortcutPreference? {
+        get { shortcut(forKey: Keys.rewriteOnlyShortcut, defaultValue: defaultRewriteOnlyShortcut) } // ⌥W
+        set { saveShortcut(newValue, forKey: Keys.rewriteOnlyShortcut) }
+    }
     static var readShortcutAction: ShortcutAction {
         get { ShortcutAction(rawValue: d.string(forKey: Keys.readShortcutAction) ?? "") ?? .smartPopup }
         set { d.set(newValue.rawValue, forKey: Keys.readShortcutAction) }
@@ -253,9 +277,26 @@ enum AppSettings {
         get { d.bool(forKey: Keys.rewritePreview) }   // 默认 false = 直接替换
         set { d.set(newValue, forKey: Keys.rewritePreview) }
     }
-    static var rewriteStyle: RewriteStyle {
-        get { RewriteStyle(rawValue: d.string(forKey: Keys.rewriteStyle) ?? "") ?? .faithful }
-        set { d.set(newValue.rawValue, forKey: Keys.rewriteStyle) }
+    static var outputTone: OutputTone {
+        get {
+            if let raw = d.string(forKey: Keys.outputTone), let tone = OutputTone(rawValue: raw) {
+                return tone
+            }
+            let legacyStyle = d.string(forKey: "rewriteStyle") ?? d.string(forKey: "readStyle")
+            let migrated: OutputTone
+            switch legacyStyle {
+            case "casual": migrated = .casual
+            case "formal", "polished", "faithful": migrated = .professional
+            default: migrated = .professional
+            }
+            d.set(migrated.rawValue, forKey: Keys.outputTone)
+            return migrated
+        }
+        set { d.set(newValue.rawValue, forKey: Keys.outputTone) }
+    }
+    static var outputLength: OutputLength {
+        get { OutputLength(rawValue: d.string(forKey: Keys.outputLength) ?? "") ?? .concise }
+        set { d.set(newValue.rawValue, forKey: Keys.outputLength) }
     }
     /// 跳过列表兼容现有逗号分隔存储；匹配应用名、bundle id 或 .app 名称。
     static var skipApps: [String] {

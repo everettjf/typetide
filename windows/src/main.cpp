@@ -53,10 +53,10 @@ int runBuiltInSelfTest() {
         return 1;
     }
     for (const TranslationRequest& request : {
-        TranslationRequest{L"你好世界，今天天气很好。", Language::Chinese, Language::English, RewriteStyle::Faithful},
-        TranslationRequest{L"Please save the document before closing the window.", Language::English, Language::Chinese, RewriteStyle::Faithful},
-        TranslationRequest{L"Please save the document before closing the window.", Language::English, Language::Vietnamese, RewriteStyle::Faithful},
-        TranslationRequest{L"Vui lòng lưu tài liệu trước khi đóng cửa sổ.", Language::Vietnamese, Language::English, RewriteStyle::Faithful}
+        TranslationRequest{L"你好世界，今天天气很好。", Language::Chinese, Language::English},
+        TranslationRequest{L"Please save the document before closing the window.", Language::English, Language::Chinese},
+        TranslationRequest{L"Please save the document before closing the window.", Language::English, Language::Vietnamese},
+        TranslationRequest{L"Vui lòng lưu tài liệu trước khi đóng cửa sổ.", Language::Vietnamese, Language::English}
     }) {
         std::wstring full;
         if (!builtin::Stream(request, 1, [](uint64_t, const std::wstring&) {}, cancel, &full, &error) ||

@@ -35,7 +35,10 @@ struct OllamaProvider: TranslationProvider {
                     continuation.finish(throwing: TranslationError.notConfigured("Invalid Ollama host"))
                     return
                 }
-                let prompt = TranslationPrompt.plain(request.text, target: request.target, source: request.source, style: request.style)
+                let prompt = TranslationPrompt.plain(
+                    request.text, target: request.target, source: request.source,
+                    operation: request.operation, tone: request.tone, length: request.length
+                )
                 do {
                     do {
                         try await performOllamaRequest(

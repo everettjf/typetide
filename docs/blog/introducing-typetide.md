@@ -24,8 +24,8 @@ Want to read before you send? Flip on rewrite **preview** in Settings and approv
 
 Apple Silicon Macs and Windows default to a built-in offline model. Ollama and API backends are optional:
 
-- **Built-in (Apple Silicon Mac)** — download TranslateGemma 4B once (about 2.22 GB), then translate offline without an account, API key, Ollama, or Python setup. Downloads can pause and resume across restarts, show speed and time estimates, and verify files before use. Allow about 4.5 GB free during installation. Supports Faithful translation and in-place replacement; selections above the 2K input-token limit need to be shortened.
-- **Built-in (Windows)** — the installer and portable ZIP bundle a CPU inference runtime. Download the TranslateGemma GGUF model once (about 2.49 GB), then translate offline without installing Ollama or entering an API key. Supports Faithful translation and in-place replacement.
+- **Built-in (Apple Silicon Mac)** — download TranslateGemma 4B once (about 2.22 GB), then translate and rewrite offline without an account, API key, Ollama, or Python setup. Downloads can pause and resume across restarts, show speed and time estimates, and verify files before use. Allow about 4.5 GB free during installation. Tone and length preferences work offline; selections above the 2K input-token limit need to be shortened.
+- **Built-in (Windows)** — the installer and portable ZIP bundle a CPU inference runtime. Download the TranslateGemma GGUF model once (about 2.49 GB), then translate and rewrite offline without installing Ollama or entering an API key.
 - **Ollama (optional, local)** — run a model like `qwen2.5:3b` on your own machine. Selected text stays on your computer, it works on a plane, and there's no per-token bill. If your configured model isn't installed, TypeTide auto-picks one that is.
 - **OpenAI-compatible (optional)** — point it at any `/chat/completions` endpoint with a base URL, key, and model name. Translation is sent to the endpoint you configure.
 
@@ -35,18 +35,17 @@ The backends stream their output token by token, so translations appear as they'
 
 Most "select to translate" tools break the moment you leave a native text view. TypeTide reads your selection through the macOS **Accessibility API**, and when an app doesn't expose its text (looking at you, Electron and web apps), it falls back to a synthetic copy — **always restoring your original clipboard** afterward. The result: it works in Mail, Notes, Xcode, your terminal, browsers, and Electron chat apps alike.
 
-## Styles for the tone you need
+## Tune every translation and rewrite
 
-The built-in model supports Faithful translation. Ollama and API backends also support Formal, Casual, and Polished rewriting:
+Choose these settings once; they apply to translations and both rewrite shortcuts on every backend:
 
-- **Faithful** — a plain, accurate translation.
-- **Formal** — professional tone for work email.
-- **Casual** — natural, conversational, for chat.
-- **Polished** — improves clarity and flow so it reads native, while keeping your meaning.
+- **Length** — Concise or Longer.
+- **Tone** — Casual, Professional, Confident, or Enthusiastic.
+- **Rewrite in the same language** — a separate shortcut rewrites selected text without translating it.
 
 ## Languages
 
-Detection and translation cover eleven languages: English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Russian, Portuguese, Indonesian, and Vietnamese. Pick your native language and a target once; the read direction is detected automatically.
+Detection and translation cover twelve languages: English, Chinese, Hindi, Spanish, French, German, Arabic, Bengali, Russian, Portuguese, Indonesian, and Vietnamese. Pick your native language and a target once; the read direction is detected automatically.
 
 ## How it works, in one diagram
 

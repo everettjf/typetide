@@ -39,14 +39,20 @@ enum TranslationError: LocalizedError {
     }
 }
 
-/// 一次翻译请求
+enum TranslationOperation: String {
+    case translate
+    case rewrite
+}
+
+/// 一次翻译或同语言改写请求
 struct TranslationRequest {
     let text: String
     /// 源语言；nil 表示让模型自动判断
     let source: Language?
     let target: Language
-    /// 风格（仅改写用；读翻译为 faithful）
-    var style: RewriteStyle = .faithful
+    var operation: TranslationOperation = .translate
+    var tone: OutputTone = .professional
+    var length: OutputLength = .concise
 }
 
 protocol TranslationProvider {
@@ -55,23 +61,33 @@ protocol TranslationProvider {
     func stream(_ request: TranslationRequest) -> AsyncThrowingStream<String, Error>
 }
 
-/// 统一的提示词构造。支持风格（faithful 为纯翻译）。
+/// 统一的提示词构造，供翻译和同语言改写共用。
 enum TranslationPrompt {
-    static func system(target: Language, source: Language?, style: RewriteStyle = .faithful) -> String {
+    static func system(target: Language, source: Language?,
+                       operation: TranslationOperation = .translate,
+                       tone: OutputTone = .professional,
+                       length: OutputLength = .concise) -> String {
         let from = source?.promptName ?? "the detected language"
-        let styleLine = style.instruction.map { " " + $0 } ?? ""
+        let task = operation == .rewrite
+            ? "Rewrite the user's text in \(target.promptName) without translating it."
+            : "Translate the user's text from \(from) into \(target.promptName)."
         return """
-        You are a professional translation engine. Translate the user's text from \(from) into \(target.promptName).\(styleLine) \
-        Output ONLY the translation, with no quotes, no explanations, no extra notes. Preserve the original meaning and formatting.
+        You are a professional writing assistant. \(task) \(tone.instruction ?? "") \
+        \(length.instruction) Preserve the original meaning and formatting. Output ONLY the result, with no quotes, explanations, or extra notes.
         """
     }
 
     /// 用于不支持 system role 的纯 generate 接口
-    static func plain(_ text: String, target: Language, source: Language?, style: RewriteStyle = .faithful) -> String {
+    static func plain(_ text: String, target: Language, source: Language?,
+                      operation: TranslationOperation = .translate,
+                      tone: OutputTone = .professional,
+                      length: OutputLength = .concise) -> String {
         let from = source?.promptName ?? "the source language"
-        let styleLine = style.instruction.map { " " + $0 } ?? ""
+        let task = operation == .rewrite
+            ? "Rewrite the following text in \(target.promptName) without translating it."
+            : "Translate the following text from \(from) to \(target.promptName)."
         return """
-        Translate the following text from \(from) to \(target.promptName).\(styleLine) Only output the translation, no explanation.
+        \(task) \(tone.instruction ?? "") \(length.instruction) Only output the result, no explanation.
 
         \(text)
         """

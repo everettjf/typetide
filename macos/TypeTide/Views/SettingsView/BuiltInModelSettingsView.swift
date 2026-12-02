@@ -28,7 +28,7 @@ struct BuiltInModelSettingsView: View {
             if let error = model.error { SettingsNote(text: error, tint: .orange) }
             if !model.installed { SettingsNote(text: "Source: Hugging Face. Downloads use two connections and save completed 16 MB segments. Pause or quit safely; allow about 4.5 GB of free disk space during installation.") }
             SettingsNote(text: "No Ollama or account required. The first download comes from Hugging Face; selected text stays on this Mac. Afterwards, translation works without internet.", symbol: "hand.raised.fill", tint: .green)
-            SettingsNote(text: "Supports Faithful translation, including Replace. For Formal, Casual or Polished writing styles, choose Ollama or an API backend. Model memory is released after two idle minutes.")
+            SettingsNote(text: "Supports translation and same-language rewriting with the configured tone and length. Model memory is released after two idle minutes.")
             HStack {
                 Link("Model details", destination: URL(string: "https://huggingface.co/\(BuiltInModel.repository)")!)
                 Link("Gemma terms", destination: URL(string: "https://ai.google.dev/gemma/terms")!)

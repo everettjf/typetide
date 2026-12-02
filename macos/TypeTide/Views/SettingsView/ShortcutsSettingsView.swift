@@ -11,8 +11,10 @@ import AppKit
 struct ShortcutsSettingsView: View {
     @State private var readShortcut = AppSettings.readShortcut
     @State private var rewriteShortcut = AppSettings.rewriteShortcut
+    @State private var rewriteOnlyShortcut = AppSettings.rewriteOnlyShortcut
     @State private var readStatus = TriggerController.shared.readShortcutStatus
     @State private var rewriteStatus = TriggerController.shared.rewriteShortcutStatus
+    @State private var rewriteOnlyStatus = TriggerController.shared.rewriteOnlyShortcutStatus
     @State private var validationMessage: String?
     @State private var readAction = AppSettings.readShortcutAction
     @State private var rewriteAction = AppSettings.rewriteShortcutAction
@@ -23,7 +25,7 @@ struct ShortcutsSettingsView: View {
                 ShortcutRecorderRow(icon: "text.magnifyingglass", color: .blue,
                                     title: "Translate selection", shortcut: $readShortcut,
                                     status: readStatus) { new in
-                    apply(new, forRead: true)
+                    apply(new, for: .read)
                 }
                 Picker("Translate shortcut action", selection: $readAction) {
                     ForEach(ShortcutAction.allCases) { action in
@@ -34,7 +36,7 @@ struct ShortcutsSettingsView: View {
                 ShortcutRecorderRow(icon: "arrow.left.arrow.right", color: .green,
                                     title: "Rewrite & replace", shortcut: $rewriteShortcut,
                                     status: rewriteStatus) { new in
-                    apply(new, forRead: false)
+                    apply(new, for: .rewrite)
                 }
                 Picker("Rewrite shortcut action", selection: $rewriteAction) {
                     ForEach(ShortcutAction.allCases) { action in
@@ -42,6 +44,11 @@ struct ShortcutsSettingsView: View {
                     }
                 }
                 .onChange(of: rewriteAction) { _, value in AppSettings.rewriteShortcutAction = value }
+                ShortcutRecorderRow(icon: "pencil.line", color: .orange,
+                                    title: "Rewrite in same language", shortcut: $rewriteOnlyShortcut,
+                                    status: rewriteOnlyStatus) { new in
+                    apply(new, for: .rewriteOnly)
+                }
                 if let validationMessage {
                     SettingsNote(text: validationMessage, symbol: "exclamationmark.triangle.fill", tint: .orange)
                 }
@@ -63,19 +70,36 @@ struct ShortcutsSettingsView: View {
         .onAppear { verifyRegistration() }
     }
 
-    private func apply(_ shortcut: KeyboardShortcutPreference?, forRead: Bool) {
-        let other = forRead ? rewriteShortcut : readShortcut
-        guard shortcut == nil || other == nil || shortcut != other else {
-            validationMessage = "Translate and rewrite must use different shortcuts. The previous shortcut was kept."
-            if forRead { readShortcut = AppSettings.readShortcut }
-            else { rewriteShortcut = AppSettings.rewriteShortcut }
+    private enum ShortcutSlot { case read, rewrite, rewriteOnly }
+
+    private func apply(_ shortcut: KeyboardShortcutPreference?, for slot: ShortcutSlot) {
+        let others: [KeyboardShortcutPreference?]
+        switch slot {
+        case .read: others = [rewriteShortcut, rewriteOnlyShortcut]
+        case .rewrite: others = [readShortcut, rewriteOnlyShortcut]
+        case .rewriteOnly: others = [readShortcut, rewriteShortcut]
+        }
+        guard shortcut == nil || !others.contains(where: { $0 == shortcut }) else {
+            validationMessage = "Each shortcut must be different. The previous shortcut was kept."
+            switch slot {
+            case .read: readShortcut = AppSettings.readShortcut
+            case .rewrite: rewriteShortcut = AppSettings.rewriteShortcut
+            case .rewriteOnly: rewriteOnlyShortcut = AppSettings.rewriteOnlyShortcut
+            }
             return
         }
         validationMessage = shortcut.flatMap(riskyShortcutMessage)
-        if forRead { readShortcut = shortcut }
-        else { rewriteShortcut = shortcut }
-        if forRead { AppSettings.readShortcut = shortcut }
-        else { AppSettings.rewriteShortcut = shortcut }
+        switch slot {
+        case .read:
+            readShortcut = shortcut
+            AppSettings.readShortcut = shortcut
+        case .rewrite:
+            rewriteShortcut = shortcut
+            AppSettings.rewriteShortcut = shortcut
+        case .rewriteOnly:
+            rewriteOnlyShortcut = shortcut
+            AppSettings.rewriteOnlyShortcut = shortcut
+        }
         verifyRegistration()
     }
 
@@ -83,7 +107,8 @@ struct ShortcutsSettingsView: View {
         TriggerController.shared.applyEnabledState()
         readStatus = TriggerController.shared.readShortcutStatus
         rewriteStatus = TriggerController.shared.rewriteShortcutStatus
-        if readShortcut == nil && rewriteShortcut == nil {
+        rewriteOnlyStatus = TriggerController.shared.rewriteOnlyShortcutStatus
+        if readShortcut == nil && rewriteShortcut == nil && rewriteOnlyShortcut == nil {
             validationMessage = "Set at least one shortcut so TypeTide can be triggered from the keyboard."
         } else if !TriggerController.shared.shortcutsReady {
             validationMessage = "One or more shortcuts could not be registered. Choose a different combination."
@@ -96,8 +121,10 @@ struct ShortcutsSettingsView: View {
     private func restoreDefaults() {
         readShortcut = AppSettings.defaultReadShortcut
         rewriteShortcut = AppSettings.defaultRewriteShortcut
+        rewriteOnlyShortcut = AppSettings.defaultRewriteOnlyShortcut
         AppSettings.readShortcut = readShortcut
         AppSettings.rewriteShortcut = rewriteShortcut
+        AppSettings.rewriteOnlyShortcut = rewriteOnlyShortcut
         validationMessage = nil
         verifyRegistration()
     }

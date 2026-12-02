@@ -116,6 +116,7 @@ void Settings::load() {
     };
     loadHotkey("readShortcut", readShortcut);
     loadHotkey("rewriteShortcut", rewriteShortcut);
+    loadHotkey("rewriteOnlyShortcut", rewriteOnlyShortcut);
     auto loadAction = [&](const char* key, ShortcutAction fallback) {
         const std::string value = str(key, "");
         if (value == "nativePopup") return ShortcutAction::NativePopup;
@@ -134,8 +135,19 @@ void Settings::load() {
                      : trig == "auto" ? SelectionTrigger::Auto
                      : SelectionTrigger::None;
     rewritePreview = boolean("rewritePreview", rewritePreview);
-    if (auto s2 = lang::StyleFromCode(str("readStyle", ""))) readStyle = *s2;
-    if (auto s2 = lang::StyleFromCode(str("rewriteStyle", ""))) rewriteStyle = *s2;
+    if (auto tone = lang::ToneFromCode(str("outputTone", ""))) {
+        outputTone = *tone;
+    } else {
+        auto legacyTone = [](const std::string& code) -> std::optional<OutputTone> {
+            if (code == "casual") return OutputTone::Casual;
+            if (code == "formal" || code == "polished") return OutputTone::Professional;
+            return std::nullopt;
+        };
+        auto migratedTone = legacyTone(str("rewriteStyle", ""));
+        if (!migratedTone) migratedTone = legacyTone(str("readStyle", ""));
+        if (migratedTone) outputTone = *migratedTone;
+    }
+    if (auto length = lang::LengthFromCode(str("outputLength", ""))) outputLength = *length;
 
     skipApps.clear();
     if (const json::Array* arr = root["skipApps"].array())
@@ -187,6 +199,7 @@ bool Settings::save() const {
     };
     root["readShortcut"] = hotkeyJson(readShortcut);
     root["rewriteShortcut"] = hotkeyJson(rewriteShortcut);
+    root["rewriteOnlyShortcut"] = hotkeyJson(rewriteOnlyShortcut);
     auto actionCode = [](ShortcutAction action) -> std::string {
         switch (action) {
         case ShortcutAction::NativePopup: return "nativePopup";
@@ -205,8 +218,8 @@ bool Settings::save() const {
                              : selectionTrigger == SelectionTrigger::Auto ? "auto"
                              : "none";
     root["rewritePreview"] = rewritePreview;
-    root["readStyle"] = lang::StyleCode(readStyle);
-    root["rewriteStyle"] = lang::StyleCode(rewriteStyle);
+    root["outputTone"] = lang::ToneCode(outputTone);
+    root["outputLength"] = lang::LengthCode(outputLength);
 
     json::Array apps;
     for (auto& a : skipApps) apps.push_back(util::Narrow(a));

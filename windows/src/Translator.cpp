@@ -21,12 +21,11 @@ namespace {
 
 // ---------- 提示词 ----------
 
-std::string styleSuffix(RewriteStyle style) {
-    const char* ins = lang::StyleInstruction(style);
-    return *ins ? std::string(" ") + ins : std::string();
+std::string lengthInstruction(OutputLength length) {
+    return lang::LengthInstruction(length);
 }
 
-// ---------- LRU 缓存（key = backend|from|to|style|text）----------
+// ---------- LRU 缓存（key includes backend, direction, operation, profile, and text）----------
 
 class Cache {
 public:
@@ -83,7 +82,11 @@ std::string cacheKey(const TranslationRequest& req, const char* backend) {
     k += '|';
     k += lang::Code(req.target);
     k += '|';
-    k += lang::StyleCode(req.style);
+    k += req.operation == TextOperation::Rewrite ? "rewrite" : "translate";
+    k += '|';
+    k += lang::ToneCode(req.tone);
+    k += '|';
+    k += lang::LengthCode(req.length);
     k += '|';
     k += util::Narrow(req.text);
     return k;
@@ -195,7 +198,8 @@ StreamOutcome runOllama(const TranslationRequest& req, const BackendConfig& s, u
 
         json::Object body;
         body["model"] = s.ollamaModel;
-        body["prompt"] = PlainPrompt(req.text, req.target, req.source, req.style);
+        body["prompt"] = PlainPrompt(req.text, req.target, req.source,
+                                     req.operation, req.tone, req.length);
         body["stream"] = true;
         body["keep_alive"] = "10m";
         // 思考型模型（qwen3 系等）默认会先生成大段隐藏推理，翻译一句要几分钟；
@@ -273,7 +277,8 @@ StreamOutcome runOpenAI(const TranslationRequest& req, const BackendConfig& s, u
     {
         json::Object sys;
         sys["role"] = "system";
-        sys["content"] = SystemPrompt(req.target, req.source, req.style);
+        sys["content"] = SystemPrompt(req.target, req.source,
+                                      req.operation, req.tone, req.length);
         messages.push_back(json::Value(std::move(sys)));
         json::Object user;
         user["role"] = "user";
@@ -333,28 +338,47 @@ const char* backendName(TranslationBackend backend) {
 
 } // namespace
 
-std::string SystemPrompt(Language target, std::optional<Language> source, RewriteStyle style) {
+std::string SystemPrompt(Language target, std::optional<Language> source,
+                         TextOperation operation, OutputTone tone, OutputLength length) {
     std::string from = source ? lang::PromptName(*source) : "the detected language";
-    std::string s = "You are a professional translation engine. Translate the user's text from ";
-    s += from;
-    s += " into ";
-    s += lang::PromptName(target);
-    s += ".";
-    s += styleSuffix(style);
-    s += " Output ONLY the translation, with no quotes, no explanations, no extra notes. "
-         "Preserve the original meaning and formatting.";
+    std::string s = "You are a professional writing assistant. ";
+    if (operation == TextOperation::Rewrite) {
+        s += "Rewrite the user's text in ";
+        s += lang::PromptName(target);
+        s += " without translating it. ";
+    } else {
+        s += "Translate the user's text from ";
+        s += from;
+        s += " into ";
+        s += lang::PromptName(target);
+        s += ". ";
+    }
+    s += lang::ToneInstruction(tone);
+    s += " ";
+    s += lengthInstruction(length);
+    s += " Preserve the original meaning and formatting. Output ONLY the result, with no quotes, explanations, or extra notes.";
     return s;
 }
 
-std::string PlainPrompt(const std::wstring& text, Language target, std::optional<Language> source, RewriteStyle style) {
+std::string PlainPrompt(const std::wstring& text, Language target, std::optional<Language> source,
+                        TextOperation operation, OutputTone tone, OutputLength length) {
     std::string from = source ? lang::PromptName(*source) : "the source language";
-    std::string s = "Translate the following text from ";
-    s += from;
-    s += " to ";
-    s += lang::PromptName(target);
-    s += ".";
-    s += styleSuffix(style);
-    s += " Only output the translation, no explanation.\n\n";
+    std::string s;
+    if (operation == TextOperation::Rewrite) {
+        s = "Rewrite the following text in ";
+        s += lang::PromptName(target);
+        s += " without translating it. ";
+    } else {
+        s = "Translate the following text from ";
+        s += from;
+        s += " to ";
+        s += lang::PromptName(target);
+        s += ". ";
+    }
+    s += lang::ToneInstruction(tone);
+    s += " ";
+    s += lengthInstruction(length);
+    s += " Only output the result, no explanation.\n\n";
     s += util::Narrow(text);
     return s;
 }
@@ -365,10 +389,13 @@ uint64_t Stream(const TranslationRequest& req, DeltaFn onDelta, DoneFn onDone) {
 
     // 配置快照在调用线程（主线程）拍好带进工作线程
     BackendConfig cfg = BackendConfig::snapshot();
+    TranslationRequest request = req;
+    request.tone = Settings::shared().outputTone;
+    request.length = Settings::shared().outputLength;
 
     // 缓存命中：同步回调全文
     const char* provider = backendName(cfg.backend);
-    std::string key = cacheKey(req, provider);
+    std::string key = cacheKey(request, provider);
     if (auto cached = Cache::shared().get(key)) {
         onDelta(id, *cached);
         onDone(id, true, L"");
@@ -384,7 +411,7 @@ uint64_t Stream(const TranslationRequest& req, DeltaFn onDelta, DoneFn onDone) {
         g_active[id] = {cancel};
     }
 
-    std::thread([req, cfg, id, key, cancel, start,
+    std::thread([request, cfg, id, key, cancel, start,
                  onDelta = std::move(onDelta), onDone = std::move(onDone)] {
         std::optional<std::chrono::steady_clock::time_point> firstToken;
         DeltaFn trackedDelta = [&](uint64_t requestId, const std::wstring& delta) {
@@ -392,10 +419,10 @@ uint64_t Stream(const TranslationRequest& req, DeltaFn onDelta, DoneFn onDone) {
             onDelta(requestId, delta);
         };
         StreamOutcome out = cfg.backend == TranslationBackend::BuiltIn
-                                ? runBuiltIn(req, id, trackedDelta, *cancel)
+                                ? runBuiltIn(request, id, trackedDelta, *cancel)
                             : cfg.backend == TranslationBackend::OpenAI
-                                ? runOpenAI(req, cfg, id, trackedDelta, *cancel)
-                                : runOllama(req, cfg, id, trackedDelta, *cancel);
+                                ? runOpenAI(request, cfg, id, trackedDelta, *cancel)
+                                : runOllama(request, cfg, id, trackedDelta, *cancel);
         bool cancelled = cancel->load();
         finishRequest(id);
         const auto end = std::chrono::steady_clock::now();
@@ -406,7 +433,7 @@ uint64_t Stream(const TranslationRequest& req, DeltaFn onDelta, DoneFn onDone) {
         const char* backend = backendName(cfg.backend);
         if (cancelled) {
             diagnostics::Record("translation", "cancelled", backend, {}, "cancelled",
-                                firstMs, totalMs, (int)req.text.size());
+                                firstMs, totalMs, (int)request.text.size());
             return;  // 取消的请求不再回调
         }
         const std::wstring cleaned = util::Trim(out.full);
@@ -414,14 +441,14 @@ uint64_t Stream(const TranslationRequest& req, DeltaFn onDelta, DoneFn onDone) {
             Cache::shared().set(key, cleaned);
             onDone(id, true, L"");
             diagnostics::Record("translation", "success", backend, {}, {},
-                                firstMs, totalMs, (int)req.text.size());
+                                firstMs, totalMs, (int)request.text.size());
         } else {
             const bool emptyResponse = out.ok && cleaned.empty();
             const std::wstring error = emptyResponse ? L"Empty translation" : out.error;
             onDone(id, false, error);
             diagnostics::Record("translation", "failure", backend, {},
                                 emptyResponse ? "emptyResponse" : "provider",
-                                firstMs, totalMs, (int)req.text.size());
+                                firstMs, totalMs, (int)request.text.size());
         }
     }).detach();
 
@@ -483,7 +510,7 @@ void CheckHealthAsync(std::function<void(HealthCheckResult)> completion) {
     const std::string backend = backendName(Settings::shared().backend);
     Stream(
         {L"TypeTide health check " + std::to_wstring(stamp), Language::English,
-         Language::Chinese, RewriteStyle::Faithful},
+         Language::Chinese},
         [state](uint64_t, const std::wstring& delta) {
             std::lock_guard lock(state->mutex);
             if (!delta.empty() && !state->first) state->first = std::chrono::steady_clock::now();

@@ -13,6 +13,7 @@ const char* Code(Language l) {
     case Language::Hindi: return "hi";
     case Language::Spanish: return "es";
     case Language::French: return "fr";
+    case Language::German: return "de";
     case Language::Arabic: return "ar";
     case Language::Bengali: return "bn";
     case Language::Russian: return "ru";
@@ -36,6 +37,7 @@ const wchar_t* DisplayName(Language l) {
     case Language::Hindi: return L"हिन्दी (Hindi)";
     case Language::Spanish: return L"Español (Spanish)";
     case Language::French: return L"Français (French)";
+    case Language::German: return L"Deutsch (German)";
     case Language::Arabic: return L"العربية (Arabic)";
     case Language::Bengali: return L"বাংলা (Bengali)";
     case Language::Russian: return L"Русский (Russian)";
@@ -59,6 +61,7 @@ const char* PromptName(Language l) {
     case Language::Hindi: return "Hindi";
     case Language::Spanish: return "Spanish";
     case Language::French: return "French";
+    case Language::German: return "German";
     case Language::Arabic: return "Arabic";
     case Language::Bengali: return "Bengali";
     case Language::Russian: return "Russian";
@@ -94,7 +97,7 @@ std::wstring toLower(std::wstring value) {
     return value;
 }
 
-// 拉丁语系（en/es/fr/pt/id）的高频停用词，用于打分区分
+// 拉丁语系的高频停用词，用于打分区分
 const std::map<Language, std::vector<std::wstring>>& latinStopwords() {
     static const std::map<Language, std::vector<std::wstring>> map = {
         {Language::English, {L"the", L"and", L"is", L"of", L"to", L"in", L"that", L"it", L"you", L"was",
@@ -103,6 +106,10 @@ const std::map<Language, std::vector<std::wstring>>& latinStopwords() {
                              L"por", L"con", L"una", L"su", L"para", L"es", L"al", L"lo", L"como", L"más"}},
         {Language::French,  {L"le", L"la", L"de", L"et", L"les", L"des", L"est", L"en", L"un", L"une",
                              L"du", L"que", L"qui", L"dans", L"pour", L"ce", L"pas", L"au", L"sur", L"ne"}},
+        {Language::German, {L"der", L"die", L"das", L"und", L"ist", L"zu", L"den", L"von", L"im", L"ein",
+                            L"eine", L"mit", L"auf", L"für", L"nicht", L"ich", L"sie", L"es", L"sich", L"auch",
+                            L"als", L"an", L"werden", L"aus", L"bei", L"nach", L"wie", L"aber", L"oder", L"wenn",
+                            L"weil", L"dem", L"des", L"was", L"bitte", L"heute", L"sehr", L"haben", L"hat"}},
         {Language::Portuguese, {L"o", L"a", L"de", L"que", L"e", L"do", L"da", L"em", L"um", L"para",
                                 L"com", L"não", L"uma", L"os", L"no", L"se", L"na", L"por", L"mais", L"as"}},
         {Language::Indonesian, {L"yang", L"dan", L"di", L"itu", L"dengan", L"untuk", L"tidak", L"ini", L"dari", L"dalam",
@@ -185,6 +192,10 @@ std::optional<Language> Detect(const std::wstring& text) {
     return best;
 }
 
+Language RewriteLanguage(const std::wstring& text, Language native) {
+    return Detect(text).value_or(native);
+}
+
 const char* DirectionCode(TranslationDirection d) {
     switch (d) {
     case TranslationDirection::Auto: return "auto";
@@ -220,42 +231,74 @@ ResolvedDirection ResolveDirection(const std::wstring& text, TranslationDirectio
     }
 }
 
-const char* StyleCode(RewriteStyle s) {
-    switch (s) {
-    case RewriteStyle::Faithful: return "faithful";
-    case RewriteStyle::Formal: return "formal";
-    case RewriteStyle::Casual: return "casual";
-    case RewriteStyle::Polished: return "polished";
+const char* ToneCode(OutputTone tone) {
+    switch (tone) {
+    case OutputTone::Casual: return "casual";
+    case OutputTone::Professional: return "professional";
+    case OutputTone::Confident: return "confident";
+    case OutputTone::Enthusiastic: return "enthusiastic";
     }
-    return "faithful";
+    return "professional";
 }
 
-std::optional<RewriteStyle> StyleFromCode(const std::string& s) {
-    if (s == "faithful") return RewriteStyle::Faithful;
-    if (s == "formal") return RewriteStyle::Formal;
-    if (s == "casual") return RewriteStyle::Casual;
-    if (s == "polished") return RewriteStyle::Polished;
+std::optional<OutputTone> ToneFromCode(const std::string& code) {
+    if (code == "casual") return OutputTone::Casual;
+    if (code == "professional") return OutputTone::Professional;
+    if (code == "confident") return OutputTone::Confident;
+    if (code == "enthusiastic") return OutputTone::Enthusiastic;
     return std::nullopt;
 }
 
-const wchar_t* StyleDisplayName(RewriteStyle s) {
-    switch (s) {
-    case RewriteStyle::Faithful: return L"Faithful (plain translation)";
-    case RewriteStyle::Formal: return L"Formal";
-    case RewriteStyle::Casual: return L"Casual / spoken";
-    case RewriteStyle::Polished: return L"Polished";
+const wchar_t* ToneDisplayName(OutputTone tone) {
+    switch (tone) {
+    case OutputTone::Casual: return L"Casual";
+    case OutputTone::Professional: return L"Professional";
+    case OutputTone::Confident: return L"Confident";
+    case OutputTone::Enthusiastic: return L"Enthusiastic";
     }
-    return L"Faithful";
+    return L"Professional";
 }
 
-const char* StyleInstruction(RewriteStyle s) {
-    switch (s) {
-    case RewriteStyle::Faithful: return "";
-    case RewriteStyle::Formal: return "Use a professional, formal tone.";
-    case RewriteStyle::Casual: return "Use a natural, casual, conversational tone.";
-    case RewriteStyle::Polished: return "Improve clarity and flow so it reads polished and native, while keeping the original meaning.";
+const char* ToneInstruction(OutputTone tone) {
+    switch (tone) {
+    case OutputTone::Casual: return "Use a natural, casual, conversational tone.";
+    case OutputTone::Professional: return "Use a clear, courteous, professional tone.";
+    case OutputTone::Confident: return "Use clear, confident language without overstating certainty.";
+    case OutputTone::Enthusiastic: return "Use an upbeat, enthusiastic tone without sounding exaggerated.";
     }
-    return "";
+    return "Use a clear, courteous, professional tone.";
+}
+
+const char* LengthCode(OutputLength length) {
+    switch (length) {
+    case OutputLength::Concise: return "concise";
+    case OutputLength::Longer: return "longer";
+    }
+    return "concise";
+}
+
+std::optional<OutputLength> LengthFromCode(const std::string& code) {
+    if (code == "concise") return OutputLength::Concise;
+    if (code == "longer") return OutputLength::Longer;
+    return std::nullopt;
+}
+
+const wchar_t* LengthDisplayName(OutputLength length) {
+    switch (length) {
+    case OutputLength::Concise: return L"Concise";
+    case OutputLength::Longer: return L"Longer";
+    }
+    return L"Concise";
+}
+
+const char* LengthInstruction(OutputLength length) {
+    switch (length) {
+    case OutputLength::Concise:
+        return "Keep the output concise while preserving all important meaning and details.";
+    case OutputLength::Longer:
+        return "Use more expansive phrasing while preserving meaning; do not add unsupported facts.";
+    }
+    return "Keep the output concise while preserving all important meaning and details.";
 }
 
 } // namespace lang

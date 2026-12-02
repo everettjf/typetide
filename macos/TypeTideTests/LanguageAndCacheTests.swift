@@ -45,7 +45,14 @@ final class LanguageAndCacheTests: XCTestCase {
     func testLanguageDetectionAndUnknownInput() {
         XCTAssertEqual(Language.detect(in: "今天天气很好，我们出去散步吧。"), .chinese)
         XCTAssertEqual(Language.detect(in: "The quick brown fox jumps over the lazy dog."), .english)
+        let german = "Der schnelle Fuchs springt über den Zaun und schläft im Garten."
+        XCTAssertTrue(Language.allCases.contains(.german))
+        XCTAssertEqual(Language.german.displayName, "Deutsch (German)")
+        XCTAssertEqual(Language.german.promptName, "German")
+        XCTAssertEqual(Language.detect(in: german), .german)
         XCTAssertNil(Language.detect(in: "   \n"))
+        XCTAssertEqual(TranslationRouting.rewriteLanguage(for: german, native: .english), .german)
+        XCTAssertEqual(TranslationRouting.rewriteLanguage(for: "12345 !!!", native: .german), .german)
     }
 
     func testDirectionLabels() {
@@ -61,6 +68,40 @@ final class LanguageAndCacheTests: XCTestCase {
         XCTAssertNotEqual(a, b)
         cache.set("hello", for: a)
         XCTAssertEqual(cache.value(for: a), "hello")
+    }
+
+    func testCacheInputSeparatesOperationToneAndLengthProfiles() {
+        let cache = TranslationCache(capacity: 8)
+        let profiles = [
+            "translate|professional|concise|hello",
+            "rewrite|professional|concise|hello",
+            "translate|casual|concise|hello",
+            "translate|professional|longer|hello",
+        ]
+        let keys = profiles.map {
+            cache.key(backend: "openai", from: .english, to: .english, text: $0)
+        }
+        XCTAssertEqual(Set(keys).count, profiles.count)
+    }
+
+    func testLegacyRewriteToneMigratesToGlobalOutputTone() {
+        let defaults = UserDefaults.standard
+        let outputToneKey = AppSettings.Keys.outputTone
+        let oldTone = defaults.object(forKey: outputToneKey)
+        let oldRewriteStyle = defaults.object(forKey: "rewriteStyle")
+        let oldReadStyle = defaults.object(forKey: "readStyle")
+        defer {
+            if let oldTone { defaults.set(oldTone, forKey: outputToneKey) }
+            else { defaults.removeObject(forKey: outputToneKey) }
+            if let oldRewriteStyle { defaults.set(oldRewriteStyle, forKey: "rewriteStyle") }
+            else { defaults.removeObject(forKey: "rewriteStyle") }
+            if let oldReadStyle { defaults.set(oldReadStyle, forKey: "readStyle") }
+            else { defaults.removeObject(forKey: "readStyle") }
+        }
+        defaults.removeObject(forKey: outputToneKey)
+        defaults.set("casual", forKey: "rewriteStyle")
+        XCTAssertEqual(AppSettings.outputTone, .casual)
+        XCTAssertEqual(defaults.string(forKey: outputToneKey), OutputTone.casual.rawValue)
     }
 
     func testCacheEvictsLeastRecentlyUsedEntry() {

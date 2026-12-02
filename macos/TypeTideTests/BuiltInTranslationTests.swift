@@ -11,10 +11,15 @@ final class BuiltInTranslationTests: XCTestCase {
         XCTAssertFalse(prompt.contains("<start_of_turn>system"))
     }
 
-    func testStylesCannotSilentlyBecomePlainTranslations() {
-        for style in [RewriteStyle.formal, .casual, .polished] {
-            XCTAssertThrowsError(try LocalTranslationPrompt.make(.init(text: "Hello", source: .english, target: .chinese, style: style)))
-        }
+    func testBuiltInPromptSupportsToneLengthAndSameLanguageRewrite() throws {
+        let prompt = try LocalTranslationPrompt.make(.init(
+            text: "Hello", source: .english, target: .english,
+            operation: .rewrite, tone: .casual, length: .longer
+        ))
+        XCTAssertTrue(prompt.contains("Rewrite the user's text in English without translating it"))
+        XCTAssertTrue(prompt.contains("natural, casual, conversational tone"))
+        XCTAssertTrue(prompt.contains("more expansive phrasing"))
+        XCTAssertFalse(prompt.contains("Please translate the following"))
     }
 
     func testMissingAndIncompleteModelsAreNotReady() throws {

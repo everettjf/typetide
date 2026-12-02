@@ -17,7 +17,9 @@ struct TranslationRequest {
     std::wstring text;
     std::optional<Language> source;  // nullopt = 让模型自动判断
     Language target = Language::English;
-    RewriteStyle style = RewriteStyle::Faithful;
+    TextOperation operation = TextOperation::Translate;
+    OutputTone tone = OutputTone::Professional;
+    OutputLength length = OutputLength::Concise;
 };
 
 namespace translator {
@@ -29,9 +31,11 @@ struct HealthCheckResult {
     int totalMs = 0;
 };
 
-/// 提示词构造（与 macOS TranslationPrompt 保持一致）
-std::string SystemPrompt(Language target, std::optional<Language> source, RewriteStyle style);
-std::string PlainPrompt(const std::wstring& text, Language target, std::optional<Language> source, RewriteStyle style);
+/// Prompt construction shared in shape with macOS TranslationPrompt.
+std::string SystemPrompt(Language target, std::optional<Language> source,
+                         TextOperation operation, OutputTone tone, OutputLength length);
+std::string PlainPrompt(const std::wstring& text, Language target, std::optional<Language> source,
+                        TextOperation operation, OutputTone tone, OutputLength length);
 
 using DeltaFn = std::function<void(uint64_t reqId, const std::wstring& delta)>;
 using DoneFn = std::function<void(uint64_t reqId, bool ok, const std::wstring& error)>;

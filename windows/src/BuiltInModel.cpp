@@ -172,21 +172,24 @@ bool ensureServer(const std::atomic<bool>& cancel, std::wstring* error) {
 }
 
 std::string promptFor(const TranslationRequest& request, std::wstring* error) {
-    if (request.style != RewriteStyle::Faithful) {
-        *error = L"Built-in translation supports Faithful only. Choose Ollama or API for other styles.";
-        return {};
-    }
     auto source = request.source ? request.source : lang::Detect(request.text);
     if (!source) {
         *error = L"Source language is unclear. Choose a source language below to translate again.";
         return {};
     }
     std::string from = lang::PromptName(*source), to = lang::PromptName(request.target);
-    std::string result = "<bos><start_of_turn>user\nYou are a professional " + from + " (" + lang::Code(*source) +
-        ") to " + to + " (" + lang::Code(request.target) + ") translator. Your goal is to accurately convey the meaning and nuances of the original " +
-        from + " text while adhering to " + to + " grammar, vocabulary, and cultural sensitivities.\n" +
-        "Produce only the " + to + " translation, without any additional explanations or commentary. Please translate the following " +
-        from + " text into " + to + ":\n\n\n" + util::Narrow(util::Trim(request.text)) +
+    std::string task = request.operation == TextOperation::Rewrite
+        ? "You are a professional " + to + " writing assistant. Rewrite the text in " + to + " without translating it.\n"
+        : "You are a professional " + from + " (" + lang::Code(*source) +
+            ") to " + to + " (" + lang::Code(request.target) + ") translator. Your goal is to accurately convey the meaning and nuances of the original " +
+            from + " text while adhering to " + to + " grammar, vocabulary, and cultural sensitivities.\n";
+    std::string result = "<bos><start_of_turn>user\n" + task +
+        lang::ToneInstruction(request.tone) + " " + lang::LengthInstruction(request.length) + "\n" +
+        "Produce only the " + (request.operation == TextOperation::Rewrite ? "rewritten text" : to + " translation") +
+        ", without any additional explanations or commentary.\n";
+    if (request.operation == TextOperation::Translate)
+        result += "Please translate the following " + from + " text into " + to + ":\n";
+    result += "\n\n" + util::Narrow(util::Trim(request.text)) +
         "<end_of_turn>\n<start_of_turn>model\n";
     return result;
 }

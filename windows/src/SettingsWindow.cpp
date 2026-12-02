@@ -53,11 +53,12 @@ enum CtrlId : int {
     // Shortcuts
     kHkReadLabel, kHkRead, kReadWin, kHkReadClear,
     kHkRewriteLabel, kHkRewrite, kRewriteWin, kHkRewriteClear,
+    kHkRewriteOnlyLabel, kHkRewriteOnly, kRewriteOnlyWin, kHkRewriteOnlyClear,
     kReadActionLabel, kReadAction, kRewriteActionLabel, kRewriteAction,
     kHkRestoreDefaults, kHkVerify, kHkNote, kHkStatus,
     // Behavior
     kTriggerLabel, kTrigger, kPreview,
-    kReadStyleLabel, kReadStyle, kRewriteStyleLabel, kRewriteStyle,
+    kOutputToneLabel, kOutputTone, kOutputLengthLabel, kOutputLength,
     // Skip apps
     kSkipEdit, kSkipAdd, kSkipList, kSkipRemove, kSkipHint,
     // Diagnostics
@@ -258,7 +259,7 @@ void updateFirstRunCompletion() {
     if (ctrl(kFirstRunHint)) {
         SetWindowTextW(ctrl(kFirstRunHint), s.hasCompletedFirstLaunch
             ? L"Setup checks complete. TypeTide is ready."
-            : L"First run: test the backend and verify both shortcuts before relying on TypeTide.");
+            : L"First run: test the backend and verify your shortcuts before relying on TypeTide.");
     }
 }
 
@@ -417,21 +418,36 @@ void fillDirectionCombo(HWND combo, TranslationDirection selected) {
     SendMessageW(combo, CB_SETCURSEL, (int)selected, 0);
 }
 
-void fillStyleCombo(HWND combo, RewriteStyle selected) {
+void fillToneCombo(HWND combo, OutputTone selected) {
     SendMessageW(combo, CB_RESETCONTENT, 0, 0);
-    const RewriteStyle all[] = {RewriteStyle::Faithful, RewriteStyle::Formal,
-                                RewriteStyle::Casual, RewriteStyle::Polished};
-    for (RewriteStyle st : all) {
-        int idx = (int)SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)lang::StyleDisplayName(st));
-        if (st == selected) SendMessageW(combo, CB_SETCURSEL, idx, 0);
+    const OutputTone all[] = {OutputTone::Casual, OutputTone::Professional,
+                              OutputTone::Confident, OutputTone::Enthusiastic};
+    for (OutputTone tone : all) {
+        int idx = (int)SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)lang::ToneDisplayName(tone));
+        if (tone == selected) SendMessageW(combo, CB_SETCURSEL, idx, 0);
     }
 }
 
-RewriteStyle comboStyle(HWND combo) {
-    const RewriteStyle all[] = {RewriteStyle::Faithful, RewriteStyle::Formal,
-                                RewriteStyle::Casual, RewriteStyle::Polished};
+OutputTone comboTone(HWND combo) {
+    const OutputTone all[] = {OutputTone::Casual, OutputTone::Professional,
+                              OutputTone::Confident, OutputTone::Enthusiastic};
     int idx = (int)SendMessageW(combo, CB_GETCURSEL, 0, 0);
-    return (idx >= 0 && idx < 4) ? all[idx] : RewriteStyle::Faithful;
+    return (idx >= 0 && idx < 4) ? all[idx] : OutputTone::Professional;
+}
+
+void fillLengthCombo(HWND combo, OutputLength selected) {
+    SendMessageW(combo, CB_RESETCONTENT, 0, 0);
+    const OutputLength all[] = {OutputLength::Concise, OutputLength::Longer};
+    for (OutputLength length : all) {
+        int idx = (int)SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)lang::LengthDisplayName(length));
+        if (length == selected) SendMessageW(combo, CB_SETCURSEL, idx, 0);
+    }
+}
+
+OutputLength comboLength(HWND combo) {
+    const OutputLength all[] = {OutputLength::Concise, OutputLength::Longer};
+    int idx = (int)SendMessageW(combo, CB_GETCURSEL, 0, 0);
+    return (idx >= 0 && idx < 2) ? all[idx] : OutputLength::Concise;
 }
 
 void fillShortcutActionCombo(HWND combo, ShortcutAction selected) {
@@ -472,12 +488,25 @@ Hotkey hotkeyFromControl(WORD w) {
     return hk;
 }
 
+bool duplicatesOtherShortcut(const Settings& settings, int slot, const Hotkey& candidate) {
+    const Hotkey shortcuts[] = {
+        settings.readShortcut, settings.rewriteShortcut, settings.rewriteOnlyShortcut
+    };
+    for (int i = 0; i < (int)std::size(shortcuts); ++i) {
+        if (i != slot && shortcuts[i].isConfigured() && shortcuts[i] == candidate)
+            return true;
+    }
+    return false;
+}
+
 void updateShortcutControls() {
     const Settings& s = Settings::shared();
     EnableWindow(ctrl(kReadWin), s.readShortcut.isConfigured());
     EnableWindow(ctrl(kRewriteWin), s.rewriteShortcut.isConfigured());
+    EnableWindow(ctrl(kRewriteOnlyWin), s.rewriteOnlyShortcut.isConfigured());
     EnableWindow(ctrl(kHkReadClear), s.readShortcut.isConfigured());
     EnableWindow(ctrl(kHkRewriteClear), s.rewriteShortcut.isConfigured());
+    EnableWindow(ctrl(kHkRewriteOnlyClear), s.rewriteOnlyShortcut.isConfigured());
 }
 
 // ---------- 页构建 ----------
@@ -502,7 +531,7 @@ void updateBuiltInStatus() {
     EnableWindow(ctrl(kBuiltInDownload), downloading || !builtin::Installed());
     if (!downloading)
         SetWindowTextW(ctrl(kBuiltInStatus), builtin::Installed()
-            ? L"Ready for private offline translation · Faithful only"
+            ? L"Ready for private offline translation and rewriting"
             : L"One-time download from Hugging Face; selected text stays on this PC.");
 }
 
@@ -677,22 +706,28 @@ void buildPages() {
         make(HOTKEY_CLASSW, L"", WS_TABSTOP, x + 195, y + 34, 155, 24, kHkRewrite),
         make(L"BUTTON", L"Win key", WS_TABSTOP | BS_AUTOCHECKBOX, x + 365, y + 35, 80, 22, kRewriteWin),
         make(L"BUTTON", L"Clear", WS_TABSTOP | BS_PUSHBUTTON, x + 455, y + 34, 64, 24, kHkRewriteClear),
-        makeLabel(L"Translate action:", x, y + 76, 180, kReadActionLabel),
-        make(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, x + 195, y + 72, 300, 220, kReadAction),
-        makeLabel(L"Rewrite action:", x, y + 110, 180, kRewriteActionLabel),
-        make(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, x + 195, y + 106, 300, 220, kRewriteAction),
-        make(L"BUTTON", L"Restore defaults", WS_TABSTOP | BS_PUSHBUTTON, x, y + 150, 120, 28, kHkRestoreDefaults),
-        make(L"BUTTON", L"Verify shortcuts", WS_TABSTOP | BS_PUSHBUTTON, x + 130, y + 150, 120, 28, kHkVerify),
+        makeLabel(L"Rewrite in same language:", x, y + 72, 180, kHkRewriteOnlyLabel),
+        make(HOTKEY_CLASSW, L"", WS_TABSTOP, x + 195, y + 68, 155, 24, kHkRewriteOnly),
+        make(L"BUTTON", L"Win key", WS_TABSTOP | BS_AUTOCHECKBOX, x + 365, y + 69, 80, 22, kRewriteOnlyWin),
+        make(L"BUTTON", L"Clear", WS_TABSTOP | BS_PUSHBUTTON, x + 455, y + 68, 64, 24, kHkRewriteOnlyClear),
+        makeLabel(L"Translate action:", x, y + 108, 180, kReadActionLabel),
+        make(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, x + 195, y + 104, 300, 220, kReadAction),
+        makeLabel(L"Rewrite action:", x, y + 142, 180, kRewriteActionLabel),
+        make(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, x + 195, y + 138, 300, 220, kRewriteAction),
+        make(L"BUTTON", L"Restore defaults", WS_TABSTOP | BS_PUSHBUTTON, x, y + 182, 120, 28, kHkRestoreDefaults),
+        make(L"BUTTON", L"Verify shortcuts", WS_TABSTOP | BS_PUSHBUTTON, x + 130, y + 182, 120, 28, kHkVerify),
         makeLabel(L"Changes apply immediately. Keep at least one shortcut; configured shortcuts must be different.",
-                  x, y + 190, w, kHkNote),
-        make(L"STATIC", L"", SS_LEFT, x, y + 218, w, 90, kHkStatus),
+                  x, y + 220, w, kHkNote),
+        make(L"STATIC", L"", SS_LEFT, x, y + 248, w, 90, kHkStatus),
     };
     g.pages[3].insert(g.pages[3].end(), controls.begin(), controls.end());
     }
     SendMessageW(ctrl(kHkRead), HKM_SETHOTKEY, hotkeyToControl(s.readShortcut), 0);
     SendMessageW(ctrl(kHkRewrite), HKM_SETHOTKEY, hotkeyToControl(s.rewriteShortcut), 0);
+    SendMessageW(ctrl(kHkRewriteOnly), HKM_SETHOTKEY, hotkeyToControl(s.rewriteOnlyShortcut), 0);
     CheckDlgButton(g.hwnd, kReadWin, s.readShortcut.modifiers & MOD_WIN ? BST_CHECKED : BST_UNCHECKED);
     CheckDlgButton(g.hwnd, kRewriteWin, s.rewriteShortcut.modifiers & MOD_WIN ? BST_CHECKED : BST_UNCHECKED);
+    CheckDlgButton(g.hwnd, kRewriteOnlyWin, s.rewriteOnlyShortcut.modifiers & MOD_WIN ? BST_CHECKED : BST_UNCHECKED);
     updateShortcutControls();
     fillShortcutActionCombo(ctrl(kReadAction), s.readShortcutAction);
     fillShortcutActionCombo(ctrl(kRewriteAction), s.rewriteShortcutAction);
@@ -705,10 +740,12 @@ void buildPages() {
         make(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, x + 150, y, 230, 200, kTrigger),
         make(L"BUTTON", L"Preview before replacing (rewrite)", WS_TABSTOP | BS_AUTOCHECKBOX,
              x, y + 44, w, 22, kPreview),
-        makeLabel(L"Read style:", x, y + 87, 130, kReadStyleLabel),
-        make(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, x + 150, y + 84, 230, 200, kReadStyle),
-        makeLabel(L"Rewrite style:", x, y + 121, 130, kRewriteStyleLabel),
-        make(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, x + 150, y + 118, 230, 200, kRewriteStyle),
+        makeLabel(L"Make it sound:", x, y + 87, 130, kOutputToneLabel),
+        make(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, x + 150, y + 84, 230, 200, kOutputTone),
+        makeLabel(L"Make it:", x, y + 121, 130, kOutputLengthLabel),
+        make(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, x + 150, y + 118, 230, 200, kOutputLength),
+        makeLabel(L"Tone and length apply to translations and both rewrite shortcuts.",
+                  x, y + 154, w, -1),
     };
     g.pages[4].insert(g.pages[4].end(), controls.begin(), controls.end());
     }
@@ -719,8 +756,8 @@ void buildPages() {
         SendMessageW(trig, CB_SETCURSEL, (int)s.selectionTrigger, 0);
     }
     CheckDlgButton(g.hwnd, kPreview, s.rewritePreview ? BST_CHECKED : BST_UNCHECKED);
-    fillStyleCombo(ctrl(kReadStyle), s.readStyle);
-    fillStyleCombo(ctrl(kRewriteStyle), s.rewriteStyle);
+    fillToneCombo(ctrl(kOutputTone), s.outputTone);
+    fillLengthCombo(ctrl(kOutputLength), s.outputLength);
 
     // --- 5 Skip Apps ---
     y = 82;
@@ -971,8 +1008,8 @@ void onCommand(int id, int code) {
                 break;
             }
             if (IsDlgButtonChecked(g.hwnd, kReadWin) == BST_CHECKED) hk.modifiers |= MOD_WIN;
-            if (s.rewriteShortcut.isConfigured() && hk == s.rewriteShortcut) {
-                MessageBoxW(g.hwnd, L"Translate and rewrite must use different shortcuts.",
+            if (duplicatesOtherShortcut(s, 0, hk)) {
+                MessageBoxW(g.hwnd, L"All configured shortcuts must be different.",
                             L"TypeTide — duplicate shortcut", MB_OK | MB_ICONWARNING);
                 SendMessageW(ctrl(kHkRead), HKM_SETHOTKEY, hotkeyToControl(s.readShortcut), 0);
                 return;
@@ -994,13 +1031,37 @@ void onCommand(int id, int code) {
                 break;
             }
             if (IsDlgButtonChecked(g.hwnd, kRewriteWin) == BST_CHECKED) hk.modifiers |= MOD_WIN;
-            if (s.readShortcut.isConfigured() && hk == s.readShortcut) {
-                MessageBoxW(g.hwnd, L"Translate and rewrite must use different shortcuts.",
+            if (duplicatesOtherShortcut(s, 1, hk)) {
+                MessageBoxW(g.hwnd, L"All configured shortcuts must be different.",
                             L"TypeTide — duplicate shortcut", MB_OK | MB_ICONWARNING);
                 SendMessageW(ctrl(kHkRewrite), HKM_SETHOTKEY, hotkeyToControl(s.rewriteShortcut), 0);
                 return;
             }
             s.rewriteShortcut = hk;
+            updateShortcutControls();
+            reapply = true;
+        }
+        break;
+    case kHkRewriteOnly:
+        if (code != EN_CHANGE) return;
+        {
+            Hotkey hk = hotkeyFromControl((WORD)SendMessageW(ctrl(kHkRewriteOnly), HKM_GETHOTKEY, 0, 0));
+            if (hk.vk == 0) {
+                s.rewriteOnlyShortcut = {0, 0};
+                CheckDlgButton(g.hwnd, kRewriteOnlyWin, BST_UNCHECKED);
+                updateShortcutControls();
+                reapply = true;
+                break;
+            }
+            if (IsDlgButtonChecked(g.hwnd, kRewriteOnlyWin) == BST_CHECKED) hk.modifiers |= MOD_WIN;
+            if (duplicatesOtherShortcut(s, 2, hk)) {
+                MessageBoxW(g.hwnd, L"All configured shortcuts must be different.",
+                            L"TypeTide — duplicate shortcut", MB_OK | MB_ICONWARNING);
+                SendMessageW(ctrl(kHkRewriteOnly), HKM_SETHOTKEY,
+                             hotkeyToControl(s.rewriteOnlyShortcut), 0);
+                return;
+            }
+            s.rewriteOnlyShortcut = hk;
             updateShortcutControls();
             reapply = true;
         }
@@ -1012,8 +1073,8 @@ void onCommand(int id, int code) {
         }
         if (IsDlgButtonChecked(g.hwnd, kReadWin) == BST_CHECKED) s.readShortcut.modifiers |= MOD_WIN;
         else s.readShortcut.modifiers &= ~MOD_WIN;
-        if (s.rewriteShortcut.isConfigured() && s.readShortcut == s.rewriteShortcut) {
-            MessageBoxW(g.hwnd, L"Translate and rewrite must use different shortcuts.",
+        if (duplicatesOtherShortcut(s, 0, s.readShortcut)) {
+            MessageBoxW(g.hwnd, L"All configured shortcuts must be different.",
                         L"TypeTide — duplicate shortcut", MB_OK | MB_ICONWARNING);
             s.readShortcut.modifiers ^= MOD_WIN;
             CheckDlgButton(g.hwnd, kReadWin,
@@ -1029,12 +1090,31 @@ void onCommand(int id, int code) {
         }
         if (IsDlgButtonChecked(g.hwnd, kRewriteWin) == BST_CHECKED) s.rewriteShortcut.modifiers |= MOD_WIN;
         else s.rewriteShortcut.modifiers &= ~MOD_WIN;
-        if (s.readShortcut.isConfigured() && s.readShortcut == s.rewriteShortcut) {
-            MessageBoxW(g.hwnd, L"Translate and rewrite must use different shortcuts.",
+        if (duplicatesOtherShortcut(s, 1, s.rewriteShortcut)) {
+            MessageBoxW(g.hwnd, L"All configured shortcuts must be different.",
                         L"TypeTide — duplicate shortcut", MB_OK | MB_ICONWARNING);
             s.rewriteShortcut.modifiers ^= MOD_WIN;
             CheckDlgButton(g.hwnd, kRewriteWin,
                            s.rewriteShortcut.modifiers & MOD_WIN ? BST_CHECKED : BST_UNCHECKED);
+            return;
+        }
+        reapply = true;
+        break;
+    case kRewriteOnlyWin:
+        if (!s.rewriteOnlyShortcut.isConfigured()) {
+            CheckDlgButton(g.hwnd, kRewriteOnlyWin, BST_UNCHECKED);
+            return;
+        }
+        if (IsDlgButtonChecked(g.hwnd, kRewriteOnlyWin) == BST_CHECKED)
+            s.rewriteOnlyShortcut.modifiers |= MOD_WIN;
+        else
+            s.rewriteOnlyShortcut.modifiers &= ~MOD_WIN;
+        if (duplicatesOtherShortcut(s, 2, s.rewriteOnlyShortcut)) {
+            MessageBoxW(g.hwnd, L"All configured shortcuts must be different.",
+                        L"TypeTide — duplicate shortcut", MB_OK | MB_ICONWARNING);
+            s.rewriteOnlyShortcut.modifiers ^= MOD_WIN;
+            CheckDlgButton(g.hwnd, kRewriteOnlyWin,
+                           s.rewriteOnlyShortcut.modifiers & MOD_WIN ? BST_CHECKED : BST_UNCHECKED);
             return;
         }
         reapply = true;
@@ -1053,6 +1133,13 @@ void onCommand(int id, int code) {
         updateShortcutControls();
         reapply = true;
         break;
+    case kHkRewriteOnlyClear:
+        s.rewriteOnlyShortcut = {0, 0};
+        SendMessageW(ctrl(kHkRewriteOnly), HKM_SETHOTKEY, 0, 0);
+        CheckDlgButton(g.hwnd, kRewriteOnlyWin, BST_UNCHECKED);
+        updateShortcutControls();
+        reapply = true;
+        break;
     case kReadAction:
         if (code != CBN_SELCHANGE) return;
         s.readShortcutAction = (ShortcutAction)SendMessageW(ctrl(kReadAction), CB_GETCURSEL, 0, 0);
@@ -1064,12 +1151,16 @@ void onCommand(int id, int code) {
     case kHkRestoreDefaults:
         s.readShortcut = kDefaultReadShortcut;
         s.rewriteShortcut = kDefaultRewriteShortcut;
+        s.rewriteOnlyShortcut = kDefaultRewriteOnlyShortcut;
         s.readShortcutAction = ShortcutAction::SmartPopup;
         s.rewriteShortcutAction = ShortcutAction::SmartReplace;
         SendMessageW(ctrl(kHkRead), HKM_SETHOTKEY, hotkeyToControl(s.readShortcut), 0);
         SendMessageW(ctrl(kHkRewrite), HKM_SETHOTKEY, hotkeyToControl(s.rewriteShortcut), 0);
+        SendMessageW(ctrl(kHkRewriteOnly), HKM_SETHOTKEY,
+                     hotkeyToControl(s.rewriteOnlyShortcut), 0);
         CheckDlgButton(g.hwnd, kReadWin, BST_UNCHECKED);
         CheckDlgButton(g.hwnd, kRewriteWin, BST_UNCHECKED);
+        CheckDlgButton(g.hwnd, kRewriteOnlyWin, BST_UNCHECKED);
         fillShortcutActionCombo(ctrl(kReadAction), s.readShortcutAction);
         fillShortcutActionCombo(ctrl(kRewriteAction), s.rewriteShortcutAction);
         updateShortcutControls();
@@ -1091,13 +1182,13 @@ void onCommand(int id, int code) {
     case kPreview:
         s.rewritePreview = IsDlgButtonChecked(g.hwnd, kPreview) == BST_CHECKED;
         break;
-    case kReadStyle:
+    case kOutputTone:
         if (code != CBN_SELCHANGE) return;
-        s.readStyle = comboStyle(ctrl(kReadStyle));
+        s.outputTone = comboTone(ctrl(kOutputTone));
         break;
-    case kRewriteStyle:
+    case kOutputLength:
         if (code != CBN_SELCHANGE) return;
-        s.rewriteStyle = comboStyle(ctrl(kRewriteStyle));
+        s.outputLength = comboLength(ctrl(kOutputLength));
         break;
 
     case kSkipAdd: {

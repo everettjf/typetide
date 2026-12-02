@@ -10,13 +10,14 @@ bundled llama.cpp CPU runtime powers the built-in model. No Electron.
 |---|---|---|
 | Read · translate selection | ⌥D → popup | Alt+D → popup |
 | Write · rewrite in place | ⌥R | Ctrl+Shift+R |
+| Rewrite in the same language | ⌥W | Ctrl+Alt+W |
 | Selection capture | AX API → clipboard fallback | UI Automation TextPattern → clipboard fallback |
 | Undo-safe replace | synthetic ⌘V | synthetic Ctrl+V |
 | Backends | Built-in TranslateGemma · Ollama · OpenAI-compatible | same |
 | Ollama model picker / auto-resolve | ✅ | ✅ (dropdown from /api/tags; invalid model auto-replaced at startup) |
 | Floating icon / auto-translate on select | ✅ | ✅ (low-level mouse hook) |
 | Retarget language in popup | ✅ | ✅ |
-| Styles (Faithful/Formal/Casual/Polished) | ✅ | ✅ |
+| Output length (Concise/Longer) and tone (Casual/Professional/Confident/Enthusiastic) | ✅ | ✅ |
 | Menu bar / tray | menu bar | system tray |
 | Launch at login | SMAppService | HKCU Run key |
 | Per-app skip list | ✅ | ✅ (exe name) |
@@ -140,8 +141,8 @@ Click **Download model** once (2.49 GB). TypeTide checks the pinned GGUF file's
 size and SHA-256 before enabling inference. Selected text stays on the PC; only
 the model download contacts Hugging Face. The bundled CPU llama.cpp runtime is
 started on loopback when needed and requires no Ollama installation or account.
-The built-in model supports Faithful translation and Replace; choose Ollama or
-an OpenAI-compatible backend for Formal, Casual, and Polished styles. CPU-only
+The built-in model supports translation, same-language rewriting, and configured
+tone/length; Ollama and OpenAI-compatible backends support the same options. CPU-only
 inference may be slow on older hardware.
 
 The release script downloads and verifies a pinned llama.cpp Windows CPU

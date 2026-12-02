@@ -49,8 +49,7 @@ final class OllamaLiveIntegrationTests: XCTestCase {
         let request = TranslationRequest(
             text: "你好世界，今天天气很好。",
             source: .chinese,
-            target: .english,
-            style: .faithful
+            target: .english
         )
 
         var chunks: [String] = []

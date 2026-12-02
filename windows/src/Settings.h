@@ -38,6 +38,7 @@ struct Hotkey {
 
 inline constexpr Hotkey kDefaultReadShortcut{MOD_ALT, 'D'};
 inline constexpr Hotkey kDefaultRewriteShortcut{MOD_CONTROL | MOD_SHIFT, 'R'};
+inline constexpr Hotkey kDefaultRewriteOnlyShortcut{MOD_CONTROL | MOD_ALT, 'W'};
 
 struct Settings {
     bool enabled = true;
@@ -62,14 +63,15 @@ struct Settings {
     // 快捷键
     Hotkey readShortcut = kDefaultReadShortcut;
     Hotkey rewriteShortcut = kDefaultRewriteShortcut;
+    Hotkey rewriteOnlyShortcut = kDefaultRewriteOnlyShortcut;
     ShortcutAction readShortcutAction = ShortcutAction::SmartPopup;
     ShortcutAction rewriteShortcutAction = ShortcutAction::SmartReplace;
 
     // 行为
     SelectionTrigger selectionTrigger = SelectionTrigger::None;
     bool rewritePreview = false;  // false = 直接替换
-    RewriteStyle readStyle = RewriteStyle::Faithful;
-    RewriteStyle rewriteStyle = RewriteStyle::Faithful;
+    OutputTone outputTone = OutputTone::Professional;
+    OutputLength outputLength = OutputLength::Concise;
 
     // 跳过的应用（exe 名，不区分大小写，可不带 .exe）
     std::vector<std::wstring> skipApps;

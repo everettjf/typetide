@@ -2,6 +2,7 @@
   "languageDetection": [
     {"text": "今天天气很好，我们出去散步吧。", "expected": "zh"},
     {"text": "The quick brown fox jumps over the lazy dog and it was great.", "expected": "en"},
+    {"text": "Der schnelle Fuchs springt über den Zaun und schläft im Garten.", "expected": "de"},
     {"text": "Это очень интересная книга о русской истории.", "expected": "ru"},
     {"text": "مرحبا كيف حالك اليوم؟", "expected": "ar"},
     {"text": "आप कैसे हैं? मुझे हिंदी बहुत पसंद है।", "expected": "hi"},
@@ -12,6 +13,7 @@
   "directionCases": [
     {"text": "你好，今天怎么样？", "mode": "auto", "isWrite": false, "native": "zh", "foreign": "en", "source": "zh", "target": "en"},
     {"text": "How are you today? This is a complete English sentence.", "mode": "auto", "isWrite": false, "native": "zh", "foreign": "en", "source": "en", "target": "zh"},
+    {"text": "Der schnelle Fuchs springt über den Zaun und schläft im Garten.", "mode": "auto", "isWrite": false, "native": "de", "foreign": "en", "source": "de", "target": "en"},
     {"text": "12345 !!!", "mode": "auto", "isWrite": false, "native": "zh", "foreign": "en", "source": null, "target": "zh"},
     {"text": "12345 !!!", "mode": "auto", "isWrite": true, "native": "zh", "foreign": "en", "source": null, "target": "en"},
     {"text": "任意文本", "mode": "nativeToForeign", "isWrite": false, "native": "zh", "foreign": "fr", "source": "zh", "target": "fr"},
@@ -35,33 +37,29 @@
     {
       "source": "zh",
       "target": "en",
-      "style": "faithful",
-      "required": ["from Chinese into English", "Output ONLY the translation", "Preserve the original meaning and formatting."],
-      "forbidden": ["professional, formal tone"]
+      "operation": "translate",
+      "tone": "professional",
+      "length": "concise",
+      "required": ["from Chinese into English", "professional tone", "Keep the output concise", "Output ONLY the result"],
+      "forbidden": []
     },
     {
       "source": "en",
       "target": "fr",
-      "style": "formal",
-      "required": ["from English into French", "professional, formal tone"],
+      "operation": "translate",
+      "tone": "enthusiastic",
+      "length": "longer",
+      "required": ["from English into French", "enthusiastic tone", "more expansive phrasing"],
       "forbidden": []
     },
     {
       "source": "en",
       "target": "es",
-      "style": "polished",
-      "required": ["from English into Spanish", "Improve clarity and flow"],
-      "forbidden": []
-    },
-    {
-      "source": "en",
-      "target": "vi",
-      "style": "faithful",
-      "required": [
-        "from English into Vietnamese",
-        "Output ONLY the translation"
-      ],
-      "forbidden": []
+      "operation": "rewrite",
+      "tone": "confident",
+      "length": "concise",
+      "required": ["Rewrite the user's text in Spanish without translating it", "confident language"],
+      "forbidden": ["Translate the user's text"]
     }
   ]
 }
