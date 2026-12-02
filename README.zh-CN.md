@@ -63,7 +63,7 @@ TypeTide 把翻译变成一个原地完成的系统动作。它常驻菜单栏�
 
 ## 🌍 语言
 
-macOS 和 Windows 使用完全相同的 11 种检测与翻译语言：**English（英语，`en`）、中文（`zh`）、हिन्दी（印地语，`hi`）、Español（西班牙语，`es`）、Français（法语，`fr`）、العربية（阿拉伯语，`ar`）、বাংলা（孟加拉语，`bn`）、Русский（俄语，`ru`）、Português（葡萄牙语，`pt`）、Bahasa Indonesia（印尼语，`id`）、Tiếng Việt（越南语，`vi`）**。
+macOS 和 Windows 使用完全相同的 12 种检测与翻译语言：**English（英语，`en`）、中文（`zh`）、हिन्दी（印地语，`hi`）、Español（西班牙语，`es`）、Français（法语，`fr`）、Deutsch（德语，`de`）、العربية（阿拉伯语，`ar`）、বাংলা（孟加拉语，`bn`）、Русский（俄语，`ru`）、Português（葡萄牙语，`pt`）、Bahasa Indonesia（印尼语，`id`）、Tiếng Việt（越南语，`vi`）**。
 
 在**设置 → Language** 里选好你的母语和外语。读/写快捷键（macOS 为 `⌥D / ⌥R`，Windows 为 `Alt+D / Ctrl+Shift+R`）各有独立方向：**自动**检测选中文字的语言并翻译成另一种，混合语言容易误判时也可以钉死**固定**方向。
 

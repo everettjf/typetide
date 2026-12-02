@@ -16,6 +16,7 @@ enum Language: String, CaseIterable, Identifiable {
     case hindi = "hi"
     case spanish = "es"
     case french = "fr"
+    case german = "de"
     case arabic = "ar"
     case bengali = "bn"
     case russian = "ru"
@@ -33,6 +34,7 @@ enum Language: String, CaseIterable, Identifiable {
         case .hindi: return "हिन्दी (Hindi)"
         case .spanish: return "Español (Spanish)"
         case .french: return "Français (French)"
+        case .german: return "Deutsch (German)"
         case .arabic: return "العربية (Arabic)"
         case .bengali: return "বাংলা (Bengali)"
         case .russian: return "Русский (Russian)"
@@ -54,6 +56,7 @@ enum Language: String, CaseIterable, Identifiable {
         case .hindi: return "Hindi"
         case .spanish: return "Spanish"
         case .french: return "French"
+        case .german: return "German"
         case .arabic: return "Arabic"
         case .bengali: return "Bengali"
         case .russian: return "Russian"
@@ -89,6 +92,7 @@ enum Language: String, CaseIterable, Identifiable {
         case .hindi: return .hindi
         case .spanish: return .spanish
         case .french: return .french
+        case .german: return .german
         case .arabic: return .arabic
         case .bengali: return .bengali
         case .russian: return .russian

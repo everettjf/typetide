@@ -17,6 +17,7 @@ final class TriggerController {
 
     private let readHotkeyID: UInt32 = 1
     private let rewriteHotkeyID: UInt32 = 2
+    private let rewriteOnlyHotkeyID: UInt32 = 3
     private let maximumInputCharacters = 5_000
 
     private var streamTask: Task<Void, Never>?
@@ -25,11 +26,12 @@ final class TriggerController {
 
     private(set) var readShortcutStatus: ShortcutRegistrationStatus = .inactive
     private(set) var rewriteShortcutStatus: ShortcutRegistrationStatus = .inactive
+    private(set) var rewriteOnlyShortcutStatus: ShortcutRegistrationStatus = .inactive
 
     var shortcutsReady: Bool {
         ShortcutConfiguration.isReady(
-            read: AppSettings.readShortcut, readStatus: readShortcutStatus,
-            rewrite: AppSettings.rewriteShortcut, rewriteStatus: rewriteShortcutStatus
+            shortcuts: [AppSettings.readShortcut, AppSettings.rewriteShortcut, AppSettings.rewriteOnlyShortcut],
+            statuses: [readShortcutStatus, rewriteShortcutStatus, rewriteOnlyShortcutStatus]
         )
     }
 
@@ -51,14 +53,17 @@ final class TriggerController {
         SelectionIconWindow.shared.hide()
         readShortcutStatus = .inactive
         rewriteShortcutStatus = .inactive
+        rewriteOnlyShortcutStatus = .inactive
 
         guard AppSettings.isEnabled else { return }
 
         let readShortcut = AppSettings.readShortcut
         let rewriteShortcut = AppSettings.rewriteShortcut
-        if ShortcutConfiguration.isDuplicate(readShortcut, rewriteShortcut) {
+        let rewriteOnlyShortcut = AppSettings.rewriteOnlyShortcut
+        if ShortcutConfiguration.hasDuplicate([readShortcut, rewriteShortcut, rewriteOnlyShortcut]) {
             readShortcutStatus = .duplicate
             rewriteShortcutStatus = .duplicate
+            rewriteOnlyShortcutStatus = .duplicate
             return
         }
 
@@ -75,6 +80,13 @@ final class TriggerController {
             }
         } else {
             rewriteShortcutStatus = .notConfigured
+        }
+        if let rewriteOnlyShortcut {
+            rewriteOnlyShortcutStatus = GlobalShortcutCenter.shared.register(id: rewriteOnlyHotkeyID, shortcut: rewriteOnlyShortcut) { [weak self] in
+                Task { @MainActor in self?.handleRewrite(operation: .rewrite) }
+            }
+        } else {
+            rewriteOnlyShortcutStatus = .notConfigured
         }
 
         setupSelectionTrigger()
@@ -159,10 +171,10 @@ final class TriggerController {
             guard let self, let model else { return }
             model.targetLanguage = newTarget
             self.runTranslationStream(text: text, from: dir.from, to: newTarget,
-                                      style: .faithful, into: model)
+                                      into: model)
         }
         runTranslationStream(text: text, from: dir.from, to: dir.to,
-                             style: .faithful, into: model)
+                             into: model)
     }
 
     // MARK: - 方向决策与共用流式
@@ -180,16 +192,17 @@ final class TriggerController {
 
     /// 共用的流式翻译，把结果写入弹窗 model（读 / 改写预览 / 弹窗重定向复用）。
     private func runTranslationStream(text: String, from: Language?, to: Language,
-                                      style: RewriteStyle, into model: TranslationPopupModel) {
+                                      operation: TranslationOperation = .translate,
+                                      into model: TranslationPopupModel) {
         streamTask?.cancel()
         model.onRetry = { [weak self, weak model] in
             guard let self, let model else { return }
-            self.runTranslationStream(text: text, from: from, to: to, style: style, into: model)
+            self.runTranslationStream(text: text, from: from, to: to, operation: operation, into: model)
         }
         model.resetTranslation()
         streamTask = Task { @MainActor in
             do {
-                for try await delta in TranslationService.shared.stream(text: text, from: from, to: to, style: style) {
+                for try await delta in TranslationService.shared.stream(text: text, from: from, to: to, operation: operation) {
                     if Task.isCancelled { return }
                     model.appendTranslation(delta)
                 }
@@ -208,7 +221,8 @@ final class TriggerController {
 
     // MARK: - 写·输入改写
 
-    func handleRewrite(action: ShortcutAction = .smartReplace) {
+    func handleRewrite(action: ShortcutAction = .smartReplace,
+                       operation: TranslationOperation = .translate) {
         guard AppSettings.isEnabled else { return }
         guard AccessibilityPermission.isGranted else {
             AccessibilityPermission.request()
@@ -229,15 +243,21 @@ final class TriggerController {
                 presentCaptureFailure("The text is too long (\(cap.text.count) characters; maximum \(maximumInputCharacters)).")
                 return
             }
-            let style = AppSettings.rewriteStyle
-            let dir = targetOverride(for: action).map { (from: Language.detect(in: cap.text), to: $0) }
-                ?? resolveDirection(text: cap.text, mode: AppSettings.rewriteDirection, isWrite: true)
+            let dir: (from: Language?, to: Language)
+            if operation == .rewrite {
+                let language = TranslationRouting.rewriteLanguage(for: cap.text, native: nativeLanguage)
+                dir = (language, language)
+            } else {
+                dir = targetOverride(for: action).map { (from: Language.detect(in: cap.text), to: $0) }
+                    ?? resolveDirection(text: cap.text, mode: AppSettings.rewriteDirection, isWrite: true)
+            }
 
             if AppSettings.rewritePreview {
                 guard isCurrentRewrite(requestID) else { return }
                 // 先预览：弹窗显示译文 + Replace 按钮（顶部可改目标语言）
                 let anchor = PopupPositioner.anchorRect(element: cap.element, range: cap.selectedRange)
-                let model = PopupController.shared.show(original: cap.text, target: dir.to, anchor: anchor, onReplace: nil)
+                let model = PopupController.shared.show(original: cap.text, target: dir.to, anchor: anchor,
+                                                        onReplace: nil, allowsRetarget: operation != .rewrite)
                 model.onDismiss = { [weak self] in self?.streamTask?.cancel() }
                 model.onReplace = { [weak self, weak model] in
                     guard let self, self.isCurrentRewrite(requestID),
@@ -248,23 +268,28 @@ final class TriggerController {
                         await TextReplacer.replace(with: model.translation, selectAll: cap.isWholeField)
                     }
                 }
-                model.onRetarget = { [weak self, weak model] newTarget in
-                    guard let self, let model else { return }
-                    model.targetLanguage = newTarget
-                    self.runTranslationStream(text: cap.text, from: dir.from, to: newTarget, style: style, into: model)
+                if operation != .rewrite {
+                    model.onRetarget = { [weak self, weak model] newTarget in
+                        guard let self, let model else { return }
+                        model.targetLanguage = newTarget
+                        self.runTranslationStream(text: cap.text, from: dir.from, to: newTarget,
+                                                  operation: operation, into: model)
+                    }
                 }
-                runTranslationStream(text: cap.text, from: dir.from, to: dir.to, style: style, into: model)
+                runTranslationStream(text: cap.text, from: dir.from, to: dir.to,
+                                     operation: operation, into: model)
             } else {
                 // 直接替换
                 do {
                     let translated = try await TranslationService.shared.translateFully(
-                        text: cap.text, from: dir.from, to: dir.to, style: style)
+                        text: cap.text, from: dir.from, to: dir.to, operation: operation)
                     guard isCurrentRewrite(requestID) else { return }
                     await TextReplacer.replace(with: translated, selectAll: cap.isWholeField)
                 } catch {
                     guard isCurrentRewrite(requestID) else { return }
                     let anchor = PopupPositioner.anchorRect(element: cap.element, range: cap.selectedRange)
-                    let model = PopupController.shared.show(original: cap.text, target: dir.to, anchor: anchor, onReplace: nil)
+                    let model = PopupController.shared.show(original: cap.text, target: dir.to, anchor: anchor,
+                                                            onReplace: nil, allowsRetarget: operation != .rewrite)
                     model.failTranslation((error as? TranslationError)?.errorDescription ?? error.localizedDescription)
                 }
             }

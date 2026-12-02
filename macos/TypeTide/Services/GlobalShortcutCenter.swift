@@ -58,7 +58,7 @@ enum ShortcutRegistrationStatus: Equatable {
         case .inactive: return "TypeTide is off"
         case .notConfigured: return "Not set"
         case .registered: return "Registered"
-        case .duplicate: return "Must be different from the other shortcut"
+        case .duplicate: return "Must be different from every other shortcut"
         case .unavailable: return "Unavailable or already used by another app"
         }
     }
@@ -67,19 +67,21 @@ enum ShortcutRegistrationStatus: Equatable {
 }
 
 enum ShortcutConfiguration {
-    static func isDuplicate(_ first: KeyboardShortcutPreference?,
-                            _ second: KeyboardShortcutPreference?) -> Bool {
-        guard let first, let second else { return false }
-        return first == second
+    static func hasDuplicate(_ shortcuts: [KeyboardShortcutPreference?]) -> Bool {
+        var configured: [KeyboardShortcutPreference] = []
+        for shortcut in shortcuts.compactMap({ $0 }) {
+            if configured.contains(shortcut) { return true }
+            configured.append(shortcut)
+        }
+        return false
     }
 
-    static func isReady(read: KeyboardShortcutPreference?,
-                        readStatus: ShortcutRegistrationStatus,
-                        rewrite: KeyboardShortcutPreference?,
-                        rewriteStatus: ShortcutRegistrationStatus) -> Bool {
-        guard read != nil || rewrite != nil else { return false }
-        return (read == nil || readStatus.isSuccess)
-            && (rewrite == nil || rewriteStatus.isSuccess)
+    static func isReady(shortcuts: [KeyboardShortcutPreference?],
+                        statuses: [ShortcutRegistrationStatus]) -> Bool {
+        guard shortcuts.contains(where: { $0 != nil }), shortcuts.count == statuses.count else { return false }
+        return zip(shortcuts, statuses).allSatisfy { shortcut, status in
+            shortcut == nil || status.isSuccess
+        }
     }
 }
 

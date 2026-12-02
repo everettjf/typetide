@@ -29,9 +29,15 @@ final class TranslationService {
     }
 
     /// 流式翻译。命中缓存时一次性 yield 全文；否则边流边累积，结束后写缓存。
-    func stream(text: String, from: Language?, to: Language, style: RewriteStyle = .faithful) -> AsyncThrowingStream<String, Error> {
+    func stream(text: String, from: Language?, to: Language,
+                operation: TranslationOperation = .translate) -> AsyncThrowingStream<String, Error> {
         let provider = currentProvider()
-        let cacheKey = TranslationCache.shared.key(backend: provider.id, from: from, to: to, text: "\(style.rawValue)|\(text)")
+        let tone = AppSettings.outputTone
+        let length = AppSettings.outputLength
+        let cacheKey = TranslationCache.shared.key(
+            backend: provider.id, from: from, to: to,
+            text: "\(operation.rawValue)|\(tone.rawValue)|\(length.rawValue)|\(text)"
+        )
         let characterCount = text.count
 
         return AsyncThrowingStream { continuation in
@@ -47,7 +53,10 @@ final class TranslationService {
                 var full = ""
                 var firstToken: ContinuousClock.Instant?
                 do {
-                    for try await delta in provider.stream(.init(text: text, source: from, target: to, style: style)) {
+                    for try await delta in provider.stream(.init(
+                        text: text, source: from, target: to,
+                        operation: operation, tone: tone, length: length
+                    )) {
                         if firstToken == nil { firstToken = .now }
                         full += delta
                         continuation.yield(delta)
@@ -74,9 +83,10 @@ final class TranslationService {
     }
 
     /// 一次性翻译（用于改写：需要完整结果再替换）。
-    func translateFully(text: String, from: Language?, to: Language, style: RewriteStyle = .faithful) async throws -> String {
+    func translateFully(text: String, from: Language?, to: Language,
+                        operation: TranslationOperation = .translate) async throws -> String {
         var full = ""
-        for try await delta in stream(text: text, from: from, to: to, style: style) {
+        for try await delta in stream(text: text, from: from, to: to, operation: operation) {
             full += delta
         }
         try Task.checkCancellation()

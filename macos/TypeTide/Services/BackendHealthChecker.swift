@@ -30,7 +30,7 @@ enum BackendHealthChecker {
                 text: "TypeTide health check",
                 from: .english,
                 to: .chinese,
-                style: .faithful
+                operation: .translate
             ) {
                 if !delta.isEmpty, firstToken == nil { firstToken = .now }
             }

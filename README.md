@@ -44,7 +44,8 @@ No browser tab and no copy-paste loop. On Apple Silicon Macs, translation defaul
 - **Undo-safe replacement** — replacements are pasted, preserving each app’s native undo stack.
 - **Local or cloud** — pluggable backends: **Built-in TranslateGemma** (MLX on Apple Silicon Mac; bundled CPU runtime on Windows), **Ollama** (offline, private), or any **OpenAI-compatible** API (`/chat/completions`, streaming). Switch in Settings.
 - **Model picker** — Settings lists your installed Ollama models, recommends a comfortable size from physical memory, and auto-selects an installed model when the configured one is missing. Thinking models (qwen3 family, …) are handled — hidden reasoning is disabled so translations stay instant.
-- **Styles** — the built-in model supports Faithful translation. Formal, Casual, and Polished rewriting require Ollama or an API backend.
+- **Tone and length** — choose Concise or Longer and Casual, Professional, Confident, or Enthusiastic for translations and rewrites on every backend.
+- **Three shortcuts** — translate a selection, translate-and-rewrite it, or rewrite it in its original language.
 - **Shortcut actions** — each of the two global shortcuts can independently use smart direction or a fixed native/foreign target, then show a popup or replace in place.
 - **Built-in checks** — first-run setup verifies permissions, backend translation, and shortcut registration. The backend check uses fixed synthetic text, never the clipboard.
 - **Private diagnostics** — optional operational events stay on the device and can be reviewed, exported, or cleared. They contain timing, outcome, backend, and capture method only—never selected text, translations, clipboard contents, app names, URLs, or credentials.
@@ -63,7 +64,7 @@ No browser tab and no copy-paste loop. On Apple Silicon Macs, translation defaul
 
 ## 🌍 Languages
 
-Detection and translation use the same 11-language set on macOS and Windows: **English (`en`), 中文 (`zh`), हिन्दी (`hi`), Español (`es`), Français (`fr`), العربية (`ar`), বাংলা (`bn`), Русский (`ru`), Português (`pt`), Bahasa Indonesia (`id`), and Tiếng Việt (`vi`)**.
+Detection and translation use the same 12-language set on macOS and Windows: **English (`en`), 中文 (`zh`), हिन्दी (`hi`), Español (`es`), Français (`fr`), Deutsch (`de`), العربية (`ar`), বাংলা (`bn`), Русский (`ru`), Português (`pt`), Bahasa Indonesia (`id`), and Tiếng Việt (`vi`)**.
 
 Pick your native and foreign language in **Settings → Language**. Each Read/Write shortcut (`⌥D / ⌥R` on macOS, `Alt+D / Ctrl+Shift+R` on Windows) has its own direction: **auto** detects the selected text's language and translates the other way, or pin a **fixed** direction for mixed-language text.
 
@@ -81,9 +82,9 @@ Windows — download and run the latest `TypeTide-Setup-x.y.z.exe` installer fro
 
 **2. Pick a backend**
 
-**macOS (Apple Silicon):** keep the default **Built-in (Offline)** backend and click **Download Model** in first-run setup or **Settings → Backend**. The pinned TranslateGemma 4B 4-bit model downloads about 2.22 GB from Hugging Face; selected text never leaves the Mac. Downloads use two connections, show transfer speed and estimated time, and save completed 16 MiB segments. Pause or quit and resume later without downloading saved segments again. Allow about 4.5 GB of free space during installation; all files are verified before use. No Ollama, Python, account, or API key is needed. Model memory is released after two idle minutes. This backend supports Faithful translation and in-place replacement; other writing styles require Ollama/API. Long selections over the model's 2K input-token limit produce an actionable error instead of being silently truncated. Model use is subject to the [Gemma terms](https://ai.google.dev/gemma/terms).
+**macOS (Apple Silicon):** keep the default **Built-in (Offline)** backend and click **Download Model** in first-run setup or **Settings → Backend**. The pinned TranslateGemma 4B 4-bit model downloads about 2.22 GB from Hugging Face; selected text never leaves the Mac. Downloads use two connections, show transfer speed and estimated time, and save completed 16 MiB segments. Pause or quit and resume later without downloading saved segments again. Allow about 4.5 GB of free space during installation; all files are verified before use. No Ollama, Python, account, or API key is needed. Model memory is released after two idle minutes. Tone and length preferences apply to built-in translations and rewrites. Long selections over the model's 2K input-token limit produce an actionable error instead of being silently truncated. Model use is subject to the [Gemma terms](https://ai.google.dev/gemma/terms).
 
-**Windows:** keep **Built-in (Offline)** and download the TranslateGemma GGUF model (about 2.49 GB) in **Settings → Translation**. The installer and portable ZIP include the CPU inference runtime. No Ollama installation or API key is required. Faithful translation and Replace are supported; choose Ollama/API for other writing styles.
+**Windows:** keep **Built-in (Offline)** and download the TranslateGemma GGUF model (about 2.49 GB) in **Settings → Translation**. The installer and portable ZIP include the CPU inference runtime. No Ollama installation or API key is required. Tone and length preferences apply to built-in translations and rewrites.
 
 **Intel Macs, or an optional backend on either platform:** install [Ollama](https://ollama.com/download), then:
 ```bash

@@ -24,17 +24,19 @@ struct LocalTranslationProvider: TranslationProvider {
 @MainActor
 enum LocalTranslationPrompt {
     static func make(_ request: TranslationRequest) throws -> String {
-        guard request.style == .faithful else {
-            throw TranslationError.notConfigured("The built-in model supports Faithful translation. Choose Faithful in Behavior settings, or use Ollama/API for other writing styles.")
-        }
         guard let source = request.source ?? Language.detect(in: request.text) else {
             throw TranslationError.notConfigured("Couldn't detect the source language. Choose a fixed translation direction in Language settings.")
         }
         let from = source.promptName, to = request.target.promptName
+        let task = request.operation == .rewrite
+            ? "You are a professional \(to) writing assistant. Rewrite the user's text in \(to) without translating it."
+            : "You are a professional \(from) (\(source.rawValue)) to \(to) (\(request.target.rawValue)) translator. Your goal is to accurately convey the meaning and nuances of the original \(from) text while adhering to \(to) grammar, vocabulary, and cultural sensitivities."
         return """
         <bos><start_of_turn>user
-        You are a professional \(from) (\(source.rawValue)) to \(to) (\(request.target.rawValue)) translator. Your goal is to accurately convey the meaning and nuances of the original \(from) text while adhering to \(to) grammar, vocabulary, and cultural sensitivities.
-        Produce only the \(to) translation, without any additional explanations or commentary. Please translate the following \(from) text into \(to):
+        \(task)
+        \(request.tone.instruction ?? "") \(request.length.instruction)
+        Produce only the \(request.operation == .rewrite ? "rewritten text" : "\(to) translation"), without any additional explanations or commentary.
+        \(request.operation == .rewrite ? "" : "Please translate the following \(from) text into \(to):")
 
 
         \(request.text.trimmingCharacters(in: .whitespacesAndNewlines))<end_of_turn>

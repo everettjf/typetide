@@ -4,6 +4,7 @@ import XCTest
 final class OptionalShortcutTests: XCTestCase {
     private let read = KeyboardShortcutPreference(keyCode: 2, modifiers: [.option])
     private let rewrite = KeyboardShortcutPreference(keyCode: 15, modifiers: [.option])
+    private let rewriteOnly = KeyboardShortcutPreference(keyCode: 13, modifiers: [.option])
 
     func testNullableStorageRoundTripsClearedShortcut() throws {
         let data = try JSONEncoder().encode(StoredShortcutPreference(shortcut: nil))
@@ -17,19 +18,25 @@ final class OptionalShortcutTests: XCTestCase {
 
     func testOneRegisteredShortcutIsReady() {
         XCTAssertTrue(ShortcutConfiguration.isReady(
-            read: read, readStatus: .registered,
-            rewrite: nil, rewriteStatus: .notConfigured
+            shortcuts: [read, nil, rewriteOnly],
+            statuses: [.registered, .notConfigured, .registered]
         ))
         XCTAssertFalse(ShortcutConfiguration.isReady(
-            read: nil, readStatus: .notConfigured,
-            rewrite: nil, rewriteStatus: .notConfigured
+            shortcuts: [nil, nil, nil],
+            statuses: [.notConfigured, .notConfigured, .notConfigured]
+        ))
+        XCTAssertFalse(ShortcutConfiguration.isReady(
+            shortcuts: [read, nil, rewriteOnly],
+            statuses: [.registered, .notConfigured, .unavailable(-1)]
         ))
     }
 
-    func testOnlyTwoConfiguredEqualShortcutsAreDuplicates() {
-        XCTAssertTrue(ShortcutConfiguration.isDuplicate(read, read))
-        XCTAssertFalse(ShortcutConfiguration.isDuplicate(read, nil))
-        XCTAssertFalse(ShortcutConfiguration.isDuplicate(nil, nil))
+    func testThreeConfiguredShortcutsMustBeUnique() {
+        XCTAssertTrue(ShortcutConfiguration.hasDuplicate([read, read, rewriteOnly]))
+        XCTAssertTrue(ShortcutConfiguration.hasDuplicate([read, rewrite, read]))
+        XCTAssertFalse(ShortcutConfiguration.hasDuplicate([read, rewrite, rewriteOnly]))
+        XCTAssertFalse(ShortcutConfiguration.hasDuplicate([read, nil, rewriteOnly]))
+        XCTAssertFalse(ShortcutConfiguration.hasDuplicate([nil, nil, nil]))
     }
 
     func testShortcutEventDebouncerCoalescesOnlyRapidRepeatsOfSameShortcut() {

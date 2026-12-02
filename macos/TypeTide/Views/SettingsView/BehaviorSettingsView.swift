@@ -8,10 +8,10 @@
 import SwiftUI
 
 struct BehaviorSettingsView: View {
-    @AppStorage(AppSettings.Keys.backend) private var backendRaw = TranslationBackend.builtIn.rawValue
     @AppStorage(AppSettings.Keys.selectionTrigger) private var selectionRaw = SelectionTrigger.none.rawValue
     @AppStorage(AppSettings.Keys.rewritePreview) private var rewritePreview = false
-    @AppStorage(AppSettings.Keys.rewriteStyle) private var rewriteStyleRaw = RewriteStyle.faithful.rawValue
+    @AppStorage(AppSettings.Keys.outputTone) private var outputToneRaw = AppSettings.outputTone.rawValue
+    @AppStorage(AppSettings.Keys.outputLength) private var outputLengthRaw = OutputLength.concise.rawValue
 
     var body: some View {
         Form {
@@ -32,24 +32,32 @@ struct BehaviorSettingsView: View {
             }
 
             Section {
+                Picker("Make it", selection: $outputLengthRaw) {
+                    ForEach(OutputLength.allCases) { length in
+                        Text(length.displayName).tag(length.rawValue)
+                    }
+                }
+                Picker("Make it sound", selection: $outputToneRaw) {
+                    ForEach(OutputTone.allCases) { tone in
+                        Text(tone.displayName).tag(tone.rawValue)
+                    }
+                }
+                SettingsNote(text: "Tone and length apply to translations and both rewrite shortcuts.")
+            } header: {
+                SettingsSectionHeader(symbol: "text.quote", color: .purple,
+                                      title: "Tone and length", subtitle: "Applied to all generated text")
+            }
+
+            Section {
                 Toggle(isOn: $rewritePreview) {
                     SettingsLabel(symbol: "eye.fill", color: .teal, title: "Preview before replacing")
                 }
                 SettingsNote(text: rewritePreview
-                             ? "Rewrite shows the result in a popup; click Replace to apply."
-                             : "Rewrite replaces the text in place immediately (undo with ⌘Z).")
-
-                Picker("Style", selection: $rewriteStyleRaw) {
-                    ForEach(RewriteStyle.allCases) { s in
-                        Text(s.displayName).tag(s.rawValue)
-                    }
-                }
-                if backendRaw == TranslationBackend.builtIn.rawValue {
-                    SettingsNote(text: "The built-in model supports Faithful translation only. Select Faithful here, or choose Ollama/API in Backend for other styles.", tint: .orange)
-                }
+                             ? "Rewrites show the result in a popup; click Replace to apply."
+                             : "Rewrites replace the text in place immediately (undo with ⌘Z).")
             } header: {
                 SettingsSectionHeader(symbol: "pencil.and.outline", color: .purple,
-                                      title: "Rewrite & replace", subtitle: "Control preview and writing style")
+                                      title: "Rewrite & replace", subtitle: "Control preview before applying")
             }
         }
         .settingsPage("Behavior")

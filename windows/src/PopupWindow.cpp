@@ -41,7 +41,8 @@ LRESULT CALLBACK PopupWindow::wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     return self->handle(msg, wp, lp);
 }
 
-void PopupWindow::show(const std::wstring& original, Language target, RECT anchor, bool showReplace) {
+void PopupWindow::show(const std::wstring& original, Language target, RECT anchor, bool showReplace,
+                       bool allowRetarget) {
     close();
 
     original_ = original;
@@ -60,6 +61,7 @@ void PopupWindow::show(const std::wstring& original, Language target, RECT ancho
     onSourceChange = nullptr;
     anchor_ = anchor;
     showReplace_ = showReplace;
+    allowRetarget_ = allowRetarget;
     hover_ = Region::None;
     dark_ = systemPrefersDark();
     highContrast_ = ui::highContrastEnabled();
@@ -320,7 +322,7 @@ void PopupWindow::paint(HDC dc) {
         DeleteObject(chipBg);
         SelectObject(dc, fontSmall_);
         SetTextColor(dc, th.secondary);
-        std::wstring label = L"🌐 " + lang::ShortName(target_) + L" ▾";
+        std::wstring label = L"🌐 " + lang::ShortName(target_) + (allowRetarget_ ? L" ▾" : L"");
         DrawTextW(dc, label.c_str(), -1, (RECT*)&rcLang_,
                   DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
     }
@@ -468,7 +470,7 @@ void PopupWindow::paint(HDC dc) {
 
 PopupWindow::Region PopupWindow::hitTest(POINT pt) const {
     if (PtInRect(&rcClose_, pt)) return Region::Close;
-    if (PtInRect(&rcLang_, pt)) return Region::Lang;
+    if (allowRetarget_ && PtInRect(&rcLang_, pt)) return Region::Lang;
     if (rcSource_.right > rcSource_.left && PtInRect(&rcSource_, pt)) return Region::Source;
     if (rcCopy_.right > rcCopy_.left && PtInRect(&rcCopy_, pt)) return Region::Copy;
     if (showReplace_ && rcReplace_.right > rcReplace_.left && PtInRect(&rcReplace_, pt)) return Region::Replace;
@@ -477,6 +479,7 @@ PopupWindow::Region PopupWindow::hitTest(POINT pt) const {
 }
 
 void PopupWindow::showLangMenu(bool source) {
+    if (!source && !allowRetarget_) return;
     HMENU menu = CreatePopupMenu();
     for (size_t i = 0; i < std::size(lang::All); ++i) {
         UINT flags = MF_STRING;

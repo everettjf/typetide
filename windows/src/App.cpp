@@ -20,6 +20,8 @@
 namespace {
 constexpr int kReadHotkeyId = 1;
 constexpr int kRewriteHotkeyId = 2;
+constexpr int kRewriteOnlyHotkeyId = 3;
+constexpr WPARAM kRewriteOnlyMessageFlag = 0x100;
 // 超过这个长度不翻译：LLM 又慢又贵，弹窗也展示不下
 constexpr size_t kMaxInputChars = 5000;
 } // namespace
@@ -84,10 +86,12 @@ bool App::init(HINSTANCE inst) {
 void App::applyEnabledState() {
     UnregisterHotKey(hwnd_, kReadHotkeyId);
     UnregisterHotKey(hwnd_, kRewriteHotkeyId);
+    UnregisterHotKey(hwnd_, kRewriteOnlyHotkeyId);
     SelectionMonitor::shared().stop();
     SelectionIcon::shared().hide();
     readShortcutRegistered_ = false;
     rewriteShortcutRegistered_ = false;
+    rewriteOnlyShortcutRegistered_ = false;
     shortcutsReady_ = false;
     shortcutIssue_.clear();
 
@@ -97,10 +101,14 @@ void App::applyEnabledState() {
         return;
     }
 
-    if (s.readShortcut.isConfigured() && s.rewriteShortcut.isConfigured()
-        && s.readShortcut == s.rewriteShortcut) {
+    const Hotkey shortcuts[] = {s.readShortcut, s.rewriteShortcut, s.rewriteOnlyShortcut};
+    bool duplicate = false;
+    for (size_t i = 0; i < std::size(shortcuts); ++i)
+        for (size_t j = i + 1; j < std::size(shortcuts); ++j)
+            duplicate |= shortcuts[i].isConfigured() && shortcuts[i] == shortcuts[j];
+    if (duplicate) {
         diagnostics::Record("shortcutRegistration", "failure", {}, {}, "duplicate");
-        shortcutIssue_ = L"Translate and rewrite use the same shortcut. Choose different combinations below.";
+        shortcutIssue_ = L"Shortcuts must be different. Choose different combinations below.";
         SettingsWindow::refreshShortcutStatus();
         setupSelectionTrigger();
         return;
@@ -108,6 +116,7 @@ void App::applyEnabledState() {
 
     const bool readConfigured = s.readShortcut.isConfigured();
     const bool rewriteConfigured = s.rewriteShortcut.isConfigured();
+    const bool rewriteOnlyConfigured = s.rewriteOnlyShortcut.isConfigured();
     bool ok1 = !readConfigured || RegisterHotKey(hwnd_, kReadHotkeyId,
                                                  s.readShortcut.modifiers | MOD_NOREPEAT,
                                                  s.readShortcut.vk);
@@ -115,13 +124,18 @@ void App::applyEnabledState() {
     bool ok2 = !rewriteConfigured || RegisterHotKey(hwnd_, kRewriteHotkeyId,
                                                     s.rewriteShortcut.modifiers | MOD_NOREPEAT,
                                                     s.rewriteShortcut.vk);
+    bool ok3 = !rewriteOnlyConfigured || RegisterHotKey(hwnd_, kRewriteOnlyHotkeyId,
+                                                        s.rewriteOnlyShortcut.modifiers | MOD_NOREPEAT,
+                                                        s.rewriteOnlyShortcut.vk);
+    const DWORD rewriteOnlyError = ok3 ? ERROR_SUCCESS : GetLastError();
     const DWORD rewriteError = ok2 ? ERROR_SUCCESS : GetLastError();
     readShortcutRegistered_ = readConfigured && ok1;
     rewriteShortcutRegistered_ = rewriteConfigured && ok2;
-    shortcutsReady_ = (readConfigured || rewriteConfigured) && ok1 && ok2;
+    rewriteOnlyShortcutRegistered_ = rewriteOnlyConfigured && ok3;
+    shortcutsReady_ = (readConfigured || rewriteConfigured || rewriteOnlyConfigured) && ok1 && ok2 && ok3;
     diagnostics::Record("shortcutRegistration", shortcutsReady_ ? "success" : "failure",
                         {}, {}, shortcutsReady_ ? "" :
-                                  (!readConfigured && !rewriteConfigured ? "notConfigured" : "unavailable"));
+                                  (!readConfigured && !rewriteConfigured && !rewriteOnlyConfigured ? "notConfigured" : "unavailable"));
     auto unavailable = [&](const wchar_t* action, const Hotkey& shortcut, DWORD error) {
         if (!shortcutIssue_.empty()) shortcutIssue_ += L"\n";
         shortcutIssue_ += std::wstring(action) + L": " + shortcut.displayString();
@@ -132,6 +146,7 @@ void App::applyEnabledState() {
     };
     if (!ok1) unavailable(L"Translate selection", s.readShortcut, readError);
     if (!ok2) unavailable(L"Rewrite & replace", s.rewriteShortcut, rewriteError);
+    if (!ok3) unavailable(L"Rewrite in same language", s.rewriteOnlyShortcut, rewriteOnlyError);
     SettingsWindow::refreshShortcutStatus();
 
     setupSelectionTrigger();
@@ -279,13 +294,13 @@ void App::presentRead(const capture::Capture& cap, std::optional<Language> targe
 
     currentSource_ = dir.from;
     currentText_ = cap.text;
-    currentStyle_ = s.readStyle;
+    currentOperation_ = TextOperation::Translate;
     currentReplaceSelectAll_ = false;
 
     PopupWindow& popup = PopupWindow::shared();
     popup.show(cap.text, dir.to, anchor, /*showReplace=*/true);
     configurePopupCallbacks();
-    startStream(cap.text, dir.from, dir.to, s.readStyle);
+    startStream(cap.text, dir.from, dir.to, TextOperation::Translate);
 }
 
 void App::configurePopupCallbacks() {
@@ -303,28 +318,34 @@ void App::configurePopupCallbacks() {
         PopupWindow& p = PopupWindow::shared();
         p.setTarget(newTarget);
         p.resetForRetranslate();
-        startStream(currentText_, currentSource_, newTarget, currentStyle_);
+        startStream(currentText_, currentSource_, newTarget, currentOperation_);
     };
     popup.onRetry = [this] {
         PopupWindow& p = PopupWindow::shared();
         p.resetForRetranslate();
-        startStream(currentText_, currentSource_, p.target(), currentStyle_);
+        startStream(currentText_, currentSource_, p.target(), currentOperation_);
     };
-    popup.onSourceChange = [this](Language source) {
-        translator::Cancel(currentReq_);
-        currentSource_ = source;
-        auto& p = PopupWindow::shared();
-        p.setSource(source);
-        p.resetForRetranslate();
-        startStream(currentText_, source, p.target(), currentStyle_);
-    };
+    if (currentOperation_ == TextOperation::Translate) {
+        popup.onSourceChange = [this](Language source) {
+            translator::Cancel(currentReq_);
+            currentSource_ = source;
+            auto& p = PopupWindow::shared();
+            p.setSource(source);
+            p.resetForRetranslate();
+            startStream(currentText_, source, p.target(), currentOperation_);
+        };
+    } else {
+        popup.onRetarget = nullptr;
+        popup.onSourceChange = nullptr;
+    }
     popup.onClosed = [this] { translator::Cancel(currentReq_); };
 }
 
-void App::startStream(const std::wstring& text, std::optional<Language> from, Language to, RewriteStyle style) {
+void App::startStream(const std::wstring& text, std::optional<Language> from, Language to,
+                      TextOperation operation) {
     HWND hwnd = hwnd_;
     currentReq_ = translator::Stream(
-        {text, from, to, style},
+        {text, from, to, operation},
         [hwnd](uint64_t id, const std::wstring& delta) {
             auto* payload = new std::wstring(delta);
             if (!PostMessageW(hwnd, WM_APP_TR_DELTA, (WPARAM)id, (LPARAM)payload))
@@ -339,7 +360,7 @@ void App::startStream(const std::wstring& text, std::optional<Language> from, La
 
 // ---------- 写·输入改写 ----------
 
-void App::handleRewrite(std::optional<Language> targetOverride) {
+void App::handleRewrite(std::optional<Language> targetOverride, TextOperation operation) {
     const Settings& s = Settings::shared();
     if (!s.enabled || foregroundAppSkipped()) return;
 
@@ -347,11 +368,11 @@ void App::handleRewrite(std::optional<Language> targetOverride) {
     if (auto cap = capture::UIACaptureForRewrite()) {
         diagnostics::Record("selectionCapture", "success", {}, "uia", {}, -1, -1,
                             (int)cap->text.size());
-        proceedRewrite(*cap, targetOverride);
+        proceedRewrite(*cap, targetOverride, operation);
         return;
     }
     HWND hwnd = hwnd_;
-    std::thread([hwnd, targetOverride] {
+    std::thread([hwnd, targetOverride, operation] {
         auto copied = capture::ClipboardFallbackCopy();
         capture::Capture* cap = nullptr;
         if (copied) {
@@ -363,50 +384,59 @@ void App::handleRewrite(std::optional<Language> targetOverride) {
             cap->hasAnchor = true;
         }
         else diagnostics::Record("selectionCapture", "failure");
-        if (!PostMessageW(hwnd, WM_APP_REWRITE_CAPTURED,
-                          targetOverride ? (WPARAM)((int)*targetOverride + 1) : 0, (LPARAM)cap)) delete cap;
+        WPARAM messageFlags = targetOverride ? (WPARAM)((int)*targetOverride + 1) : 0;
+        if (operation == TextOperation::Rewrite) messageFlags |= kRewriteOnlyMessageFlag;
+        if (!PostMessageW(hwnd, WM_APP_REWRITE_CAPTURED, messageFlags, (LPARAM)cap)) delete cap;
     }).detach();
 }
 
-void App::proceedRewrite(const capture::Capture& capIn, std::optional<Language> targetOverride) {
+void App::proceedRewrite(const capture::Capture& capIn, std::optional<Language> targetOverride,
+                         TextOperation operation) {
     if (rejectIfTooLong(capIn)) return;
     const Settings& s = Settings::shared();
     const capture::Capture* cap = &capIn;
 
-    Direction dir = targetOverride ? Direction{lang::Detect(cap->text), *targetOverride}
-                                   : resolveDirection(cap->text, s.rewriteDirection, true);
+    Direction dir;
+    if (operation == TextOperation::Rewrite) {
+        Language language = lang::RewriteLanguage(cap->text, s.nativeLanguage);
+        dir = {language, language};
+    } else {
+        dir = targetOverride ? Direction{lang::Detect(cap->text), *targetOverride}
+                             : resolveDirection(cap->text, s.rewriteDirection, true);
+    }
 
     if (s.rewritePreview) {
         // 先预览：弹窗显示译文 + Replace（整框改写替换时先全选）
         RECT anchor = cap->hasAnchor ? cap->anchor : capture::CursorAnchor();
         currentSource_ = dir.from;
         currentText_ = cap->text;
-        currentStyle_ = s.rewriteStyle;
+        currentOperation_ = operation;
         currentReplaceSelectAll_ = cap->isWholeField;
 
         PopupWindow& popup = PopupWindow::shared();
-        popup.show(cap->text, dir.to, anchor, /*showReplace=*/true);
+        popup.show(cap->text, dir.to, anchor, /*showReplace=*/true,
+                   /*allowRetarget=*/operation == TextOperation::Translate);
         configurePopupCallbacks();
 
-        startStream(cap->text, dir.from, dir.to, s.rewriteStyle);
+        startStream(cap->text, dir.from, dir.to, operation);
     } else {
         // 直接替换：在主线程拍配置快照并启动异步流，完成后回主线程粘贴。
         HWND hwnd = hwnd_;
         capture::Capture c = *cap;
         Direction d = dir;
-        RewriteStyle style = s.rewriteStyle;
+        TextOperation mode = operation;
         struct RewriteStreamState {
             std::mutex mutex;
             std::wstring result;
         };
         auto state = std::make_shared<RewriteStreamState>();
         translator::Stream(
-            {c.text, d.from, d.to, style},
+            {c.text, d.from, d.to, mode},
             [state](uint64_t, const std::wstring& delta) {
                 std::lock_guard lock(state->mutex);
                 state->result += delta;
             },
-            [hwnd, state, c, d, style](uint64_t, bool ok, const std::wstring& error) {
+            [hwnd, state, c, d, mode](uint64_t, bool ok, const std::wstring& error) {
                 std::lock_guard lock(state->mutex);
                 std::wstring cleaned = util::Trim(state->result);
                 const bool emptyResponse = ok && cleaned.empty();
@@ -420,7 +450,7 @@ void App::proceedRewrite(const capture::Capture& capIn, std::optional<Language> 
                     c.text,
                     d.to,
                     d.from,
-                    style,
+                    mode,
                 };
                 if (!PostMessageW(hwnd, WM_APP_REWRITE_DONE, 0, (LPARAM)msg)) delete msg;
             });
@@ -444,6 +474,7 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
     case WM_HOTKEY:
         if (wp == kReadHotkeyId) performShortcutAction(Settings::shared().readShortcutAction);
         else if (wp == kRewriteHotkeyId) performShortcutAction(Settings::shared().rewriteShortcutAction);
+        else if (wp == kRewriteOnlyHotkeyId) handleRewrite(std::nullopt, TextOperation::Rewrite);
         return 0;
 
     case WM_APP_TRAY: {
@@ -484,10 +515,11 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
         else {
             currentText_ = r->original;
             currentSource_ = r->source;
-            currentStyle_ = r->style;
+            currentOperation_ = r->operation;
             currentReplaceSelectAll_ = r->isWholeField;
             auto& popup = PopupWindow::shared();
-            popup.show(r->original, r->target, r->anchor, true);
+            popup.show(r->original, r->target, r->anchor, true,
+                       r->operation == TextOperation::Translate);
             configurePopupCallbacks();
             popup.setError(r->error);
         }
@@ -525,8 +557,11 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
     case WM_APP_REWRITE_CAPTURED: {
         auto* cap = (capture::Capture*)lp;
         if (cap) {
-            std::optional<Language> target = wp ? std::optional<Language>((Language)((int)wp - 1)) : std::nullopt;
-            proceedRewrite(*cap, target);
+            const bool rewriteOnly = (wp & kRewriteOnlyMessageFlag) != 0;
+            const WPARAM targetCode = wp & ~kRewriteOnlyMessageFlag;
+            std::optional<Language> target = targetCode
+                ? std::optional<Language>((Language)((int)targetCode - 1)) : std::nullopt;
+            proceedRewrite(*cap, target, rewriteOnly ? TextOperation::Rewrite : TextOperation::Translate);
             delete cap;
         }
         return 0;

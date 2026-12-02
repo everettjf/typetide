@@ -56,7 +56,10 @@ struct OpenAIProvider: TranslationProvider {
                     "stream": true,
                     "temperature": 0.3,
                     "messages": [
-                        ["role": "system", "content": TranslationPrompt.system(target: request.target, source: request.source, style: request.style)],
+                        ["role": "system", "content": TranslationPrompt.system(
+                           target: request.target, source: request.source,
+                           operation: request.operation, tone: request.tone, length: request.length
+                        )],
                         ["role": "user", "content": request.text]
                     ]
                 ]

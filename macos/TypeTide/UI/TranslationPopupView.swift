@@ -26,6 +26,7 @@ final class TranslationPopupModel: ObservableObject {
     @Published private(set) var tidePhase: TidePhase = .waiting
     /// 当前目标语言（弹窗顶部可改选，触发 onRetarget 重新翻译）
     @Published var targetLanguage: Language
+    let allowsRetarget: Bool
 
     /// 复制译文
     var onCopy: (() -> Void)?
@@ -38,9 +39,10 @@ final class TranslationPopupModel: ObservableObject {
     /// 弹窗关闭时取消仍在进行的请求
     var onDismiss: (() -> Void)?
 
-    init(original: String, target: Language) {
+    init(original: String, target: Language, allowsRetarget: Bool = true) {
         self.original = original
         self.targetLanguage = target
+        self.allowsRetarget = allowsRetarget
     }
 
     func resetTranslation() {
@@ -125,35 +127,44 @@ struct TranslationPopupView: View {
     }
 
     /// 目标语言下拉：即时把当前译文重定向到任意语言（含第三种语言）
+    @ViewBuilder
     private var targetMenu: some View {
-        Menu {
-            ForEach(Language.allCases) { lang in
-                Button {
-                    guard lang != model.targetLanguage else { return }
-                    model.onRetarget?(lang)
-                } label: {
-                    if lang == model.targetLanguage {
-                        Label(lang.displayName, systemImage: "checkmark")
-                    } else {
-                        Text(lang.displayName)
+        if model.allowsRetarget {
+            Menu {
+                ForEach(Language.allCases) { lang in
+                    Button {
+                        guard lang != model.targetLanguage else { return }
+                        model.onRetarget?(lang)
+                    } label: {
+                        if lang == model.targetLanguage {
+                            Label(lang.displayName, systemImage: "checkmark")
+                        } else {
+                            Text(lang.displayName)
+                        }
                     }
                 }
+            } label: {
+                targetBadge
             }
-        } label: {
-            HStack(spacing: 3) {
-                Image(systemName: "globe")
-                    .font(.system(size: 10))
-                Text(model.targetLanguage.shortName)
-                    .font(.system(size: 11, weight: .medium))
-            }
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, TypeTideTheme.Spacing.xSmall)
-            .frame(minHeight: TypeTideTheme.Control.compactHeight)
-            .background(.quaternary.opacity(0.55), in: .rect(cornerRadius: TypeTideTheme.Radius.control))
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+        } else {
+            targetBadge
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
+    }
+
+    private var targetBadge: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "globe")
+                .font(.system(size: 10))
+            Text(model.targetLanguage.shortName)
+                .font(.system(size: 11, weight: .medium))
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, TypeTideTheme.Spacing.xSmall)
+        .frame(minHeight: TypeTideTheme.Control.compactHeight)
+        .background(.quaternary.opacity(0.55), in: .rect(cornerRadius: TypeTideTheme.Radius.control))
     }
 
     @ViewBuilder

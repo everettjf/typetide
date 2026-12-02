@@ -57,7 +57,7 @@ private:
         std::wstring original;
         Language target;
         std::optional<Language> source;
-        RewriteStyle style;
+        TextOperation operation;
     };
     struct Direction {
         std::optional<Language> from;
@@ -66,13 +66,16 @@ private:
 
     void performShortcutAction(ShortcutAction action);
     void handleRead(std::optional<Language> targetOverride = std::nullopt);
-    void handleRewrite(std::optional<Language> targetOverride = std::nullopt);
+    void handleRewrite(std::optional<Language> targetOverride = std::nullopt,
+                       TextOperation operation = TextOperation::Translate);
     void presentRead(const capture::Capture& cap, std::optional<Language> targetOverride = std::nullopt);
-    void proceedRewrite(const capture::Capture& cap, std::optional<Language> targetOverride = std::nullopt);
+    void proceedRewrite(const capture::Capture& cap, std::optional<Language> targetOverride,
+                        TextOperation operation);
     /// 超长输入直接弹错误提示（LLM 又慢又贵，弹窗也放不下）；返回 true = 已拦截
     bool rejectIfTooLong(const capture::Capture& cap);
     Direction resolveDirection(const std::wstring& text, TranslationDirection mode, bool isWrite) const;
-    void startStream(const std::wstring& text, std::optional<Language> from, Language to, RewriteStyle style);
+    void startStream(const std::wstring& text, std::optional<Language> from, Language to,
+                     TextOperation operation = TextOperation::Translate);
     void configurePopupCallbacks();
     void setupSelectionTrigger();
     bool foregroundAppSkipped() const;
@@ -84,11 +87,12 @@ private:
     uint64_t currentReq_ = 0;
     std::optional<Language> currentSource_;   // 弹窗重定向语言时沿用
     std::wstring currentText_;
-    RewriteStyle currentStyle_ = RewriteStyle::Faithful;
+    TextOperation currentOperation_ = TextOperation::Translate;
     bool currentReplaceSelectAll_ = false;    // 弹窗 Replace 时是否先全选
     std::wstring shortcutIssue_;
     bool readShortcutRegistered_ = false;
     bool rewriteShortcutRegistered_ = false;
+    bool rewriteOnlyShortcutRegistered_ = false;
     bool shortcutsReady_ = false;
     UINT taskbarCreatedMsg_ = 0;   // explorer 重启后重挂托盘图标
 };

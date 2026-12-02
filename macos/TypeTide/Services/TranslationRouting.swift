@@ -6,6 +6,10 @@ struct TranslationRoute: Equatable {
 }
 
 enum TranslationRouting {
+    static func rewriteLanguage(for text: String, native: Language) -> Language {
+        Language.detect(in: text) ?? native
+    }
+
     static func resolve(
         text: String,
         mode: TranslationDirection,

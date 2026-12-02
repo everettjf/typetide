@@ -8,7 +8,9 @@ final class SharedContractTests: XCTestCase {
         struct Prompt: Decodable {
             let source: String
             let target: String
-            let style: String
+            let operation: String
+            let tone: String
+            let length: String
             let required: [String]
             let forbidden: [String]
         }
@@ -64,8 +66,11 @@ final class SharedContractTests: XCTestCase {
         for item in contracts.promptCases {
             let source = try XCTUnwrap(Language(rawValue: item.source))
             let target = try XCTUnwrap(Language(rawValue: item.target))
-            let style = try XCTUnwrap(RewriteStyle(rawValue: item.style))
-            let prompt = TranslationPrompt.system(target: target, source: source, style: style)
+            let operation = try XCTUnwrap(TranslationOperation(rawValue: item.operation))
+            let tone = try XCTUnwrap(OutputTone(rawValue: item.tone))
+            let length = try XCTUnwrap(OutputLength(rawValue: item.length))
+            let prompt = TranslationPrompt.system(target: target, source: source,
+                                                  operation: operation, tone: tone, length: length)
             for marker in item.required { XCTAssertTrue(prompt.contains(marker), marker) }
             for marker in item.forbidden { XCTAssertFalse(prompt.contains(marker), marker) }
         }

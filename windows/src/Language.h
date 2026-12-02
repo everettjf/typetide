@@ -12,6 +12,7 @@ enum class Language {
     Hindi,
     Spanish,
     French,
+    German,
     Arabic,
     Bengali,
     Russian,
@@ -32,19 +33,28 @@ struct ResolvedDirection {
     Language target;
 };
 
-/// 改写/翻译风格
-enum class RewriteStyle {
-    Faithful,
-    Formal,
+enum class TextOperation {
+    Translate,
+    Rewrite,
+};
+
+enum class OutputTone {
     Casual,
-    Polished,
+    Professional,
+    Confident,
+    Enthusiastic,
+};
+
+enum class OutputLength {
+    Concise,
+    Longer,
 };
 
 namespace lang {
 
 inline constexpr Language All[] = {
     Language::English, Language::Chinese, Language::Hindi, Language::Spanish,
-    Language::French, Language::Arabic, Language::Bengali, Language::Russian,
+    Language::French, Language::German, Language::Arabic, Language::Bengali, Language::Russian,
     Language::Portuguese, Language::Indonesian, Language::Vietnamese,
 };
 
@@ -62,6 +72,7 @@ const char* PromptName(Language l);
 /// 检测文本主语言（脚本区段 + 拉丁语系停用词打分）。
 /// 无法确定时返回 nullopt，交由调用方走兜底方向。
 std::optional<Language> Detect(const std::wstring& text);
+Language RewriteLanguage(const std::wstring& text, Language native);
 
 const char* DirectionCode(TranslationDirection d);
 std::optional<TranslationDirection> DirectionFromCode(const std::string& s);
@@ -69,10 +80,13 @@ std::optional<TranslationDirection> DirectionFromCode(const std::string& s);
 ResolvedDirection ResolveDirection(const std::wstring& text, TranslationDirection mode,
                                    bool isWrite, Language native, Language foreign);
 
-const char* StyleCode(RewriteStyle s);
-std::optional<RewriteStyle> StyleFromCode(const std::string& s);
-const wchar_t* StyleDisplayName(RewriteStyle s);
-/// 注入 prompt 的风格指令；Faithful 返回空串
-const char* StyleInstruction(RewriteStyle s);
+const char* ToneCode(OutputTone tone);
+std::optional<OutputTone> ToneFromCode(const std::string& code);
+const wchar_t* ToneDisplayName(OutputTone tone);
+const char* ToneInstruction(OutputTone tone);
+const char* LengthCode(OutputLength length);
+std::optional<OutputLength> LengthFromCode(const std::string& code);
+const wchar_t* LengthDisplayName(OutputLength length);
+const char* LengthInstruction(OutputLength length);
 
 } // namespace lang

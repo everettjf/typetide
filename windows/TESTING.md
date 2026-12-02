@@ -29,14 +29,16 @@ build\TypeTide.exe --selftest
 - Fresh launch stays in first-run mode until **Test connection** succeeds and
   **Verify shortcuts** confirms at least one configured shortcut and every
   configured shortcut is registered.
-- Defaults are `Alt+D` (smart popup) and `Ctrl+Shift+R` (smart replace). Exercise all
-  six action choices: smart/native/foreign × popup/replace, plus at least one
-  combination that includes the Windows key.
-- Assign the same combination to both shortcuts: the UI rejects it. Reserve a
+- Defaults are `Alt+D` (smart popup), `Ctrl+Shift+R` (smart replace), and
+  `Ctrl+Alt+W` (same-language rewrite). Exercise all six translate/rewrite
+  action choices and confirm the third shortcut preserves the input language.
+- Test both lengths and all four tones on translations and rewrites with the
+  built-in model and one configured remote/local backend.
+- Assign the same combination to any two shortcuts: the UI rejects it. Reserve a
   shortcut in another app: TypeTide reports it unavailable without crashing.
-- Clear either shortcut: the other still works and verification succeeds. Clear
-  both: neither is registered, verification warns that at least one is required,
-  and restoring defaults brings back Alt+D / Ctrl+Shift+R.
+- Clear each shortcut and verify the others still work. Clear all three:
+  verification warns that at least one is required, and restoring defaults
+  restores all three combinations.
 - Test Notepad, a Chromium/Electron app, a WPF app, and a browser text field.
   Confirm Copy, Replace, Escape/click-outside cancellation, and Ctrl+Z undo.
 - Switch Windows between light and dark mode while Settings is open. Navigation,
@@ -44,7 +46,7 @@ build\TypeTide.exe --selftest
 - Verify Ollama model discovery, missing-model auto-selection, preload, and a
   qwen3-family translation without a hidden-reasoning stall.
 - Verify the built-in download progress, cancellation, SHA-256 verification,
-  offline translation, Faithful-only style guard, and no Ollama process needed.
+  offline translation and rewriting with tone/length settings, and no Ollama process needed.
 - Verify one OpenAI-compatible SSE endpoint, including an invalid key and an
   unreachable host. Errors are visible and the main UI remains responsive.
 - Open Diagnostics: export valid JSON, confirm it contains no user text, URL,
