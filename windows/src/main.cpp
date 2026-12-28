@@ -30,7 +30,7 @@ int runSelfTest(bool live) {
     return failures;
 }
 
-int runBuiltInSelfTest() {
+int runBuiltInSelfTest(bool useGpu) {
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     if (out == nullptr || out == INVALID_HANDLE_VALUE) {
         if (!AttachConsole(ATTACH_PARENT_PROCESS)) AllocConsole();
@@ -59,7 +59,7 @@ int runBuiltInSelfTest() {
         TranslationRequest{L"Vui lòng lưu tài liệu trước khi đóng cửa sổ.", Language::Vietnamese, Language::English, RewriteStyle::Faithful}
     }) {
         std::wstring full;
-        if (!builtin::Stream(request, 1, [](uint64_t, const std::wstring&) {}, cancel, &full, &error) ||
+        if (!builtin::Stream(request, useGpu, 1, [](uint64_t, const std::wstring&) {}, cancel, &full, &error) ||
             util::Trim(full).empty()) {
             printf("Built-in translation failed: %s\n", util::Narrow(error).c_str());
             builtin::Shutdown();
@@ -87,7 +87,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
 
     if (args.find(L"--selftest-builtin") != std::wstring::npos)
-        return runBuiltInSelfTest();
+        return runBuiltInSelfTest(args.find(L"--selftest-builtin-gpu") != std::wstring::npos);
     if (args.find(L"--selftest") != std::wstring::npos) {
         const int result = runSelfTest(args.find(L"--selftest-translate") != std::wstring::npos);
         builtin::Shutdown();

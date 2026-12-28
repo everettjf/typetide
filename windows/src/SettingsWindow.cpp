@@ -42,7 +42,7 @@ enum CtrlId : int {
     // General
     kEnable, kLogin, kVersionLabel, kCheckUpdate, kFirstRunHint,
     // Backend
-    kBackendBuiltIn, kBuiltInDownload, kBuiltInStatus, kBackendOllama, kBackendOpenAI,
+    kBackendBuiltIn, kBuiltInDownload, kBuiltInGpu, kBuiltInStatus, kBackendOllama, kBackendOpenAI,
     kOllamaModelLabel, kOllamaModel, kOllamaRefresh, kOllamaHint,
     kOaiProviderLabel, kOaiProvider,
     kOaiUrlLabel, kOaiUrl, kOaiKeyLabel, kOaiKey, kOaiModelLabel, kOaiModel, kOaiHint, kPrivacyHint,
@@ -486,6 +486,7 @@ void updateBackendEnabled() {
     const Settings& s = Settings::shared();
     bool ollama = s.backend == TranslationBackend::Ollama;
     bool cloud = s.backend == TranslationBackend::OpenAI;
+    EnableWindow(ctrl(kBuiltInGpu), s.backend == TranslationBackend::BuiltIn);
     EnableWindow(ctrl(kOllamaModel), ollama);
     EnableWindow(ctrl(kOllamaRefresh), ollama);
     EnableWindow(ctrl(kOaiProvider), cloud);
@@ -592,6 +593,8 @@ void buildPages() {
              x, y + 26, 350, 22, kBackendBuiltIn),
         make(L"BUTTON", L"Download model · 2.49 GB", WS_TABSTOP | BS_PUSHBUTTON,
              x + 20, y + 52, 225, 30, kBuiltInDownload),
+        make(L"BUTTON", L"Use GPU acceleration (Vulkan)", WS_TABSTOP | BS_AUTOCHECKBOX,
+             x + 265, y + 56, 280, 22, kBuiltInGpu),
         makeLabel(L"One-time download from Hugging Face; selected text stays on this PC.",
                   x + 20, y + 87, w - 20, kBuiltInStatus),
         make(L"BUTTON", L"Local (Ollama) — private, offline", WS_TABSTOP | BS_AUTORADIOBUTTON,
@@ -626,6 +629,7 @@ void buildPages() {
     }
     CheckDlgButton(g.hwnd, s.backend == TranslationBackend::BuiltIn ? kBackendBuiltIn
                         : s.backend == TranslationBackend::Ollama ? kBackendOllama : kBackendOpenAI, BST_CHECKED);
+    CheckDlgButton(g.hwnd, kBuiltInGpu, s.builtInGpu ? BST_CHECKED : BST_UNCHECKED);
     SetWindowTextW(ctrl(kOllamaModel), util::Widen(s.ollamaModel).c_str());
     SetWindowTextW(ctrl(kOaiUrl), util::Widen(s.openAIBaseURL).c_str());
     SetWindowTextW(ctrl(kOaiKey), util::Widen(s.openAIKey).c_str());
@@ -857,6 +861,9 @@ void onCommand(int id, int code) {
         s.backend = id == kBackendBuiltIn ? TranslationBackend::BuiltIn
                   : id == kBackendOllama ? TranslationBackend::Ollama : TranslationBackend::OpenAI;
         updateBackendEnabled();
+        break;
+    case kBuiltInGpu:
+        s.builtInGpu = IsDlgButtonChecked(g.hwnd, kBuiltInGpu) == BST_CHECKED;
         break;
     case kBuiltInDownload:
         if (g.modelDownloadCancel) {

@@ -22,7 +22,8 @@ build\TypeTide.exe --selftest
   second result must match the cached first result.
 - Prepare the bundled runtime with `scripts\prepare-llama-runtime.ps1`, then
   run `build\TypeTide.exe --selftest-builtin` for the opt-in 2.49 GB download
-  and bidirectional offline inference gate.
+  and bidirectional offline inference gate. On a machine with a Vulkan-capable
+  GPU, repeat with `--selftest-builtin-gpu`.
 
 ## Manual gates
 

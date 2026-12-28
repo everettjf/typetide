@@ -42,6 +42,7 @@ inline constexpr Hotkey kDefaultRewriteShortcut{MOD_CONTROL | MOD_SHIFT, 'R'};
 struct Settings {
     bool enabled = true;
     TranslationBackend backend = TranslationBackend::BuiltIn;
+    bool builtInGpu = false;  // 内置模型使用 GPU（Vulkan）
 
     // Ollama
     std::string ollamaHost = "http://127.0.0.1";

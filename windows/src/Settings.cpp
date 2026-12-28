@@ -71,6 +71,8 @@ void Settings::load() {
     backend = backendCode == "builtin" ? TranslationBackend::BuiltIn
             : backendCode == "openai" ? TranslationBackend::OpenAI : TranslationBackend::Ollama;
 
+    builtInGpu = boolean("builtInGpu", builtInGpu);
+
     ollamaHost = str("ollamaHost", ollamaHost);
     ollamaPort = root["ollamaPort"].isNull() ? ollamaPort : root["ollamaPort"].asInt(ollamaPort);
     if (ollamaPort < 1 || ollamaPort > 65535) ollamaPort = 11434;
@@ -159,6 +161,8 @@ bool Settings::save() const {
     root["enabled"] = enabled;
     root["backend"] = backend == TranslationBackend::BuiltIn ? "builtin"
                     : backend == TranslationBackend::OpenAI ? "openai" : "ollama";
+
+    root["builtInGpu"] = builtInGpu;
 
     root["ollamaHost"] = ollamaHost;
     root["ollamaPort"] = ollamaPort;
