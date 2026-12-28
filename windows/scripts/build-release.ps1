@@ -52,7 +52,7 @@ $st = Start-Process -FilePath $exe -ArgumentList "--selftest" -NoNewWindow -Wait
 if ($st.ExitCode -ne 0) { throw "self-test failed (exit $($st.ExitCode))" }
 Remove-Item Env:\TYPETIDE_DATA_DIR
 
-# The built-in offline backend ships its CPU inference runtime with the app.
+# The built-in offline backend ships its CPU + Vulkan inference runtime with the app.
 & (Join-Path $win "scripts\prepare-llama-runtime.ps1")
 
 # --- 安装包 ---

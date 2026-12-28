@@ -42,7 +42,7 @@ TypeTide 把翻译变成一个原地完成的系统动作。它常驻菜单栏�
 - **写 · 原地改写** — 用母语写字，按改写快捷键，输入框内容被替换成译文。可直接替换，也可先预览。
 - **每个应用都能用** — 通过 Accessibility API（macOS）/ UI Automation（Windows）读取选区，对 Electron/网页类应用自动降级为剪贴板复制，文字接口不可用时也能工作。原剪贴板内容总会被还原。
 - **替换不破坏撤销** — 替换通过粘贴完成，保留每个应用原生的撤销栈（Ctrl+Z / ⌘Z 随时可撤销）。
-- **本地或云端** — 可插拔后端：**内置 TranslateGemma 模型**（Apple Silicon Mac 使用 MLX，Windows 包含 CPU 推理运行时）、**Ollama**（离线、私密）或任意 **OpenAI 兼容** API（`/chat/completions`，流式）。设置里一键切换。
+- **本地或云端** — 可插拔后端：**内置 TranslateGemma 模型**（Apple Silicon Mac 使用 MLX，Windows 包含 CPU/Vulkan GPU 推理运行时）、**Ollama**（离线、私密）或任意 **OpenAI 兼容** API（`/chat/completions`，流式）。设置里一键切换。
 - **模型选择** — 设置里列出已安装的 Ollama 模型，根据机器内存推荐合适尺寸；配置模型没装时自动换成已安装模型。思考型模型（qwen3 系等）会自动关闭隐藏推理，翻译保持秒回。
 - **风格** — 内置模型支持忠实翻译与原位替换；正式、口语和润色改写需要 Ollama 或 API 后端。
 - **快捷键动作可组合** — 两个全局快捷键都能独立选择智能方向或固定母语/外语目标，并决定弹窗展示或原地替换。
@@ -83,7 +83,7 @@ Windows——从 [官方下载页](https://atomsprout.com/typetide/#top) 下载�
 
 **Apple Silicon Mac：**保留默认的 **Built-in (Offline)**，在首次设置或 **Settings → Backend** 中从 Hugging Face 下载模型（约 2.22 GB）。下载使用双连接，显示速度与预计剩余时间；暂停或退出后可续传已保存的 16 MiB 分片。安装期间请预留约 4.5 GB 空间，所有文件校验通过后才会使用。下载后可离线翻译，无需账号、API Key、Ollama 或 Python。支持忠实翻译；超过 2K 输入 token 的长文本需要分段。模型遵循 [Gemma 使用条款](https://ai.google.dev/gemma/terms)。
 
-**Windows：**保留 **Built-in (Offline)**，在 **Settings → Translation** 下载约 2.49 GB 的 TranslateGemma GGUF 模型。安装包和便携版包含 CPU 推理运行时，无需另装 Ollama 或填写 API Key。支持忠实翻译与原位替换，其他风格可切换到 Ollama/API。
+**Windows：**保留 **Built-in (Offline)**，在 **Settings → Translation** 下载约 2.49 GB 的 TranslateGemma GGUF 模型。安装包和便携版包含推理运行时，默认使用 CPU，勾选 **Use GPU acceleration (Vulkan)** 后使用显卡；无需另装 Ollama 或填写 API Key。支持忠实翻译与原位替换，其他风格可切换到 Ollama/API。
 
 **Intel Mac，或任一平台希望使用其他本地模型：**先安装 [Ollama](https://ollama.com/download)，然后：
 ```bash
@@ -178,7 +178,7 @@ cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build             # → build/TypeTide.exe
 ```
 
-要求：Windows 10+、Visual Studio 2022+（MSVC、CMake、Ninja）。界面使用 Win32 + WinHTTP + UI Automation；发行包包含固定版本的 llama.cpp CPU 运行时，用于离线翻译。架构与测试体系见 [windows/README.md](windows/README.md)。
+要求：Windows 10+、Visual Studio 2022+（MSVC、CMake、Ninja）。界面使用 Win32 + WinHTTP + UI Automation；发行包包含固定版本的 llama.cpp CPU + Vulkan 运行时，用于离线翻译。架构与测试体系见 [windows/README.md](windows/README.md)。
 
 **发版** —— 双端共享一个版本号（根目录 `VERSION` 文件），可以以任意先后顺序附着到同一个 GitHub release：
 

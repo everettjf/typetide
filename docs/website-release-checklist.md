@@ -12,7 +12,7 @@ Before updating `docs/index.html`:
 3. Verify that the Homebrew cask points to an existing Mac asset and matching hash.
 4. Base feature claims on the relevant released build. Built-in translation requires a one-time model download and Faithful style.
    Apple Silicon Macs use MLX (about 2.22 GB, resumable downloads); Windows
-   packages include a CPU inference runtime and use GGUF weights (about 2.49 GB).
+   packages include a CPU + Vulkan inference runtime and use GGUF weights (about 2.49 GB).
    Intel Macs use Ollama or an API. Keep optional Ollama/API choices visible.
    Describe documented compatibility issues next to the affected download.
 5. Keep English and Chinese READMEs, introduction pages, and the AtomSprout catalog

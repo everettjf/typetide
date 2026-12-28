@@ -2,7 +2,7 @@
 
 Native Win32 C++20 port of TypeTide — system-wide AI translation & inline
 rewrite. WinHTTP handles networking, UI Automation captures selections, and a
-bundled llama.cpp CPU runtime powers the built-in model. No Electron.
+bundled llama.cpp CPU + Vulkan runtime powers the built-in model. No Electron.
 
 ## Feature parity with macOS
 
@@ -138,14 +138,21 @@ otherwise a 2-second translation silently burns minutes on hidden reasoning.
 On a fresh install, the Translation tab offers TranslateGemma 4B as the default backend.
 Click **Download model** once (2.49 GB). TypeTide checks the pinned GGUF file's
 size and SHA-256 before enabling inference. Selected text stays on the PC; only
-the model download contacts Hugging Face. The bundled CPU llama.cpp runtime is
+the model download contacts Hugging Face. The bundled llama.cpp runtime is
 started on loopback when needed and requires no Ollama installation or account.
 The built-in model supports Faithful translation and Replace; choose Ollama or
 an OpenAI-compatible backend for Formal, Casual, and Polished styles. CPU-only
 inference may be slow on older hardware.
 
-The release script downloads and verifies a pinned llama.cpp Windows CPU
+Inference runs on the CPU by default. **Use GPU acceleration (Vulkan)** in the same
+tab runs the model on the graphics card. It needs a driver with Vulkan support and
+about 3 GB of free video memory, and falls back to the CPU when no Vulkan device is
+found. If other apps already fill video memory, it can be slower than the CPU; turn
+it off again in that case, or if the runtime fails to start.
+
+The release script downloads and verifies a pinned llama.cpp Windows Vulkan
 archive and packages `build/llama/` beside `TypeTide.exe`. Development builds
 can prepare it with `scripts/prepare-llama-runtime.ps1`. The opt-in live gate
 `build/TypeTide.exe --selftest-builtin` downloads the model if needed and runs
-Chinese→English and English→Chinese translations.
+Chinese→English and English→Chinese translations on the CPU;
+`--selftest-builtin-gpu` runs the same gate with GPU acceleration on.

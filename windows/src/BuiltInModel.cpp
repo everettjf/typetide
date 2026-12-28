@@ -25,6 +25,7 @@ constexpr char kSha256[] = "81200d03e843d2ec1ece6eeafe7d13cb6e5211e1fcd336ade557
 
 std::mutex g_serverMutex;
 HANDLE g_server = nullptr;
+bool g_serverGpu = false;
 int g_port = 0;
 std::wstring g_key;
 
@@ -124,14 +125,23 @@ std::wstring endpoint(const wchar_t* path) {
     return L"http://127.0.0.1:" + std::to_wstring(g_port) + path;
 }
 
+// Caller holds g_serverMutex.
+void stopServer() {
+    if (!g_server) return;
+    TerminateProcess(g_server, 0);
+    CloseHandle(g_server);
+    g_server = nullptr;
+}
+
 std::wstring authHeader() { return L"Authorization: Bearer " + g_key + L"\r\n"; }
 
-bool ensureServer(const std::atomic<bool>& cancel, std::wstring* error) {
+bool ensureServer(bool useGpu, const std::atomic<bool>& cancel, std::wstring* error) {
     std::lock_guard lock(g_serverMutex);
     if (g_server && WaitForSingleObject(g_server, 0) != WAIT_TIMEOUT) {
         CloseHandle(g_server);
         g_server = nullptr;
     }
+    if (g_serverGpu != useGpu) stopServer();
     if (!g_server) {
         if (!Installed()) { *error = L"Download the built-in model in Settings → Translation."; return false; }
         const std::wstring exe = helperPath();
@@ -143,8 +153,11 @@ bool ensureServer(const std::atomic<bool>& cancel, std::wstring* error) {
         g_key = newKey();
         if (!g_port || g_key.empty()) { *error = L"Cannot initialize local inference."; return false; }
         std::wstring command = L"\"" + exe + L"\" --model \"" + ModelPath() + L"\" --host 127.0.0.1 --port " +
-            std::to_wstring(g_port) + L" --ctx-size 4096 --parallel 1 --n-gpu-layers 0 --no-webui --no-warmup"
+            std::to_wstring(g_port) + L" --ctx-size 4096 --parallel 1 --no-webui --no-warmup"
             L" --no-jinja --chat-template gemma --sleep-idle-seconds 120 --api-key " + g_key;
+        // With GPU on, llama.cpp picks the device and layer count itself, and uses the
+        // CPU when no Vulkan device is present.
+        if (!useGpu) command += L" --device none --n-gpu-layers 0";
         std::vector<wchar_t> mutableCommand(command.begin(), command.end());
         mutableCommand.push_back(0);
         STARTUPINFOW startup{sizeof(startup)};
@@ -156,11 +169,14 @@ bool ensureServer(const std::atomic<bool>& cancel, std::wstring* error) {
         }
         CloseHandle(process.hThread);
         g_server = process.hProcess;
+        g_serverGpu = useGpu;
     }
     for (int attempt = 0; attempt < 600; ++attempt) {
         if (cancel.load()) { *error = L"Cancelled"; return false; }
         if (WaitForSingleObject(g_server, 0) != WAIT_TIMEOUT) {
-            *error = L"Bundled inference runtime exited during model loading.";
+            *error = useGpu
+                ? L"Bundled inference runtime exited during model loading. Try turning off GPU acceleration in Settings → Translation."
+                : L"Bundled inference runtime exited during model loading.";
             return false;
         }
         http::Result health = http::Get(endpoint(L"/health"));
@@ -286,7 +302,7 @@ bool Download(const std::atomic<bool>& cancel,
     return success;
 }
 
-bool Stream(const TranslationRequest& request, uint64_t id,
+bool Stream(const TranslationRequest& request, bool useGpu, uint64_t id,
             const translator::DeltaFn& onDelta, const std::atomic<bool>& cancel,
             std::wstring* full, std::wstring* error) {
     if (request.text.size() > 16384) {
@@ -295,7 +311,7 @@ bool Stream(const TranslationRequest& request, uint64_t id,
     }
     const std::string prompt = promptFor(request, error);
     if (prompt.empty()) return false;
-    if (!ensureServer(cancel, error)) return false;
+    if (!ensureServer(useGpu, cancel, error)) return false;
     const std::wstring auth = authHeader();
     json::Object tokenize;
     tokenize["content"] = prompt;
@@ -360,11 +376,7 @@ bool Stream(const TranslationRequest& request, uint64_t id,
 
 void Shutdown() {
     std::lock_guard lock(g_serverMutex);
-    if (g_server) {
-        TerminateProcess(g_server, 0);
-        CloseHandle(g_server);
-        g_server = nullptr;
-    }
+    stopServer();
 }
 
 } // namespace builtin

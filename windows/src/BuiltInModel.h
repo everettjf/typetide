@@ -13,8 +13,9 @@ bool Installed();
 bool Download(const std::atomic<bool>& cancel,
               const std::function<void(double, const std::wstring&)>& progress,
               std::wstring* error);
-// Runs on a worker thread; starts the bundled, loopback-only inference helper lazily.
-bool Stream(const TranslationRequest& request, uint64_t id,
+// Runs on a worker thread; starts the bundled, loopback-only inference helper lazily
+// and restarts it when useGpu changes.
+bool Stream(const TranslationRequest& request, bool useGpu, uint64_t id,
             const translator::DeltaFn& onDelta, const std::atomic<bool>& cancel,
             std::wstring* full, std::wstring* error);
 void Shutdown();

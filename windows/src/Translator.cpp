@@ -131,6 +131,7 @@ private:
 
 struct BackendConfig {
     TranslationBackend backend;
+    bool builtInGpu;
     std::string ollamaHost;
     int ollamaPort;
     std::string ollamaModel;
@@ -140,7 +141,7 @@ struct BackendConfig {
 
     static BackendConfig snapshot() {
         const Settings& s = Settings::shared();
-        return {s.backend, s.ollamaHost, s.ollamaPort, s.ollamaModel,
+        return {s.backend, s.builtInGpu, s.ollamaHost, s.ollamaPort, s.ollamaModel,
                 s.openAIBaseURL, s.openAIKey, s.openAIModel};
     }
 };
@@ -315,10 +316,10 @@ StreamOutcome runOpenAI(const TranslationRequest& req, const BackendConfig& s, u
     return out;
 }
 
-StreamOutcome runBuiltIn(const TranslationRequest& req, uint64_t id,
+StreamOutcome runBuiltIn(const TranslationRequest& req, const BackendConfig& s, uint64_t id,
                          const DeltaFn& onDelta, const std::atomic<bool>& cancel) {
     StreamOutcome out;
-    out.ok = builtin::Stream(req, id, onDelta, cancel, &out.full, &out.error);
+    out.ok = builtin::Stream(req, s.builtInGpu, id, onDelta, cancel, &out.full, &out.error);
     return out;
 }
 
@@ -392,7 +393,7 @@ uint64_t Stream(const TranslationRequest& req, DeltaFn onDelta, DoneFn onDone) {
             onDelta(requestId, delta);
         };
         StreamOutcome out = cfg.backend == TranslationBackend::BuiltIn
-                                ? runBuiltIn(req, id, trackedDelta, *cancel)
+                                ? runBuiltIn(req, cfg, id, trackedDelta, *cancel)
                             : cfg.backend == TranslationBackend::OpenAI
                                 ? runOpenAI(req, cfg, id, trackedDelta, *cancel)
                                 : runOllama(req, cfg, id, trackedDelta, *cancel);
